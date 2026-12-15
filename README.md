@@ -208,6 +208,8 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │                            # referencë; NUK nevojitet për nisjen e aplikacionit
 ├── devops/                  # Monitorimi lokal (Prometheus + Grafana)
 ├── docs/HARDWARE.md         # Pinet, ushqimi, protokolli, lista e provës së maketës
+├── docs/raporti/            # Raporti i projektit v4 (ndarja e detyrave, Word), raporti i pajisjeve, diagramet
+├── CONTRIBUTING.md          # Rregullat e punës me Git (degët, commit-et, PR-të)
 ├── Tedhenatperkodarduino.PNG  # Tabela e pineve e projektit (fotoja)
 ├── start_app.bat            # Nisja me një klik (Windows) — hap faqen kryesore
 ├── start_admin_online.bat   # Paneli i adminit i lidhur me serverin online (cloud)
@@ -221,11 +223,33 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 - [Docker](https://www.docker.com/) + Docker Compose **ose** [Node.js](https://nodejs.org/) 20+
 - Shfletues i bazuar në Chromium (Chrome / Edge) për **Web Serial API**
 
-### 1. Klono repo-n
+### 0. Çfarë duhet në kompjuter
+| Mjeti | Për çfarë | Lidhja |
+|---|---|---|
+| **Git** | Marrja dhe ruajtja e kodit | <https://git-scm.com> |
+| **Node.js 20+** | Nisja e serverit (pa Docker) | <https://nodejs.org> |
+| **Chrome ose Edge** | Lidhja me Arduino (Web Serial API) | — |
+| **Arduino IDE** *(vetëm për maketën fizike)* | Ngarkimi i firmware-it | <https://www.arduino.cc/en/software> |
+| **Docker** *(opsionale)* | Nisja me një komandë (shih 3a) | <https://www.docker.com> |
+
+### 1. Merr kodin
 ```bash
-git clone git@github.com:Projekti-Sistemi-i-parkimit/Projketi-Sistemi-i-parkimit.git>
-cd <Projketi-Sistemi-i-parkimit>
+git clone https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
+cd AUTOPARKING
+git checkout erblin/snapshot-projekti-lokal
 ```
+Dega `erblin/snapshot-projekti-lokal` është versioni aktual i projektit (kopja e gjendjes së tanishme).
+Derisa të bashkohet në `main`, puna vazhdon nga kjo degë. Pas klonimit, ti ke të njëjtin kod si çdo anëtar tjetër.
+
+**Çfarë NUK vjen me Git (e krijon ose e merr ti):**
+
+| Skedar / dosje | Pse nuk është në Git | Si e merr |
+|---|---|---|
+| `.env` | përmban fjalëkalime dhe sekrete | `cp .env.example .env` (ose `start_app.bat` e krijon vetë). Vendos `ADMIN_PASSWORD` (min. 8 karaktere). Vlerat e tjera sekrete i jep koordinatori Erblin privatisht |
+| `backend/node_modules/` | varësitë e Node.js | `npm install` nga `backend/` (`start_app.bat` e bën vetë) |
+| `backend/data/` | databaza lokale SQLite | krijohet vetë me `npm run seed` |
+
+> Repo-ja është publike: **mos vendos kurrë** fjalëkalime, çelësa API ose `.env` te kodi dhe te commit-et.
 
 ### 2. Ngarko kodin në Arduino
 1. Hap `arduino/parkimi-8-sensore/parkimi-8-sensore.ino` në Arduino IDE, zgjidh **Board: Arduino Uno** dhe portën.
@@ -366,6 +390,23 @@ Shënime:
   (p.sh. 75 %) dhe shtyp **«Nis simulimin»** — Parking 2–4 mbushen dhe veturat vijnë e ikin vetë, kështu që
   gjetja e vendit bëhet si në një parking të vërtetë. **«Ndalo»** i lë veturat ku janë; **«Largo veturat e
   simuluara»** i heq të gjitha. Veturat e vërteta, rezervimet dhe maketa nuk preken.
+
+### Puna me Git (ekipi)
+
+Rregullat e plota: [`CONTRIBUTING.md`](CONTRIBUTING.md). Përmbledhja:
+
+```bash
+git pull                                  # para çdo pune: merr versionin më të fundit
+git checkout -b emri/veçoria              # p.sh. isra/qr-faqja — puna bëhet në degën tënde
+# ... ndrysho, provo ...
+cd backend && npm test                    # të 127 testet duhet të kalojnë
+cd ..
+git add <skedarët e tu>                   # mos shto .env, backend/data/ ose node_modules/
+git commit -m "Çfarë u bë dhe pse"        # commit-e të vogla, mesazh i qartë
+git push -u origin emri/veçoria
+```
+Pastaj hap **Pull Request** drejt `main` dhe të paktën një anëtar tjetër e rishikon para se të bashkohet.
+Mos bëj kurrë `push --force` në `main` ose në degën e dikujt tjetër.
 
 ## 📱 QR-kodet dhe «Gjej veturën»
 

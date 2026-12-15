@@ -17,7 +17,7 @@ Rregullat e ekipit për modulet STC & SEW. Qëllimi: askush s'ia prish punën tj
   - ✅ `Add admin gate control endpoint and serve frontend/ directory`
   - ❌ `fix`, `ndryshime`, `test2`
 - Mos commit-o kurrë: `.env`, `backend/data/`, `node_modules/` (janë në `.gitignore`).
-- Para çdo push-i: `cd backend && npm test` — të 40 testet duhet të kalojnë.
+- Para çdo push-i: `cd backend && npm test` — të 127 testet duhet të kalojnë.
 
 ## Pull Request-et
 
