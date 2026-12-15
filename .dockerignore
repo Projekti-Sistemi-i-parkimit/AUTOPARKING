@@ -1,0 +1,18 @@
+# Çfarë NUK i dërgohet Docker-it kur ndërtohet imazhi (docker compose up --build).
+# Imazhi kopjon vetëm backend/package*.json, backend/src dhe frontend/
+# (shih backend/Dockerfile) — gjithçka tjetër vetëm sa e ngadalëson ndërtimin.
+
+.git
+.env
+.env.*
+**/node_modules
+backend/data
+backend/tests
+
+# Plani 3D (versioni i hershëm PHP, ~140 MB modele) — s'është pjesë e aplikacionit
+plani-3d
+
+arduino
+docs
+devops
+Tedhenatperkodarduino.PNG

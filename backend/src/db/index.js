@@ -4,17 +4,27 @@ const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
 
-// Arkitektura HIBRIDE e sektorëve:
-// - Sektori A: prototipi FIZIK me Arduino + HC-SR04 (vetëm demonstrime).
+// Arkitektura HIBRIDE e parkingjeve (sektorëve):
+// - Sektori A = "Parking 1": prototipi FIZIK me Arduino + 6 × HC-SR04.
 //   Statusi vjen nga sensorët; pa sinjal = "unknown" (offline).
-// - Sektorët B dhe C: parking ONLINE — menaxhohen nga aplikacioni/backend-i
-//   (rezervime + statuse manuale nga admini), PA asnjë varësi nga hardueri.
-//   Gjendja fillestare e tyre është "free" (parking bosh i sapo-konfiguruar).
-const SECTORS = {
-  A: { spots: ["P1", "P2", "P3", "P4", "P5", "P6"], hasSensor: true },
-  B: { spots: Array.from({ length: 12 }, (_, i) => `P${i + 1}`), hasSensor: false },
-  C: { spots: Array.from({ length: 20 }, (_, i) => `P${i + 1}`), hasSensor: false },
-};
+// - Sektorët B, C, D = "Parking 2/3/4": parkingje VIRTUALE (harta 3D) —
+//   menaxhohen nga aplikacioni (rezervime, "Parkova këtu", QR, admin),
+//   PA asnjë varësi nga hardueri. Gjendja fillestare e tyre është "free".
+//     B: garazh i mbyllur, 120 vende     C: parking i jashtëm, 72 vende
+//     D: ndërtesë me 4 kate × 48 vende  (P1–P48 = Kati 1, P49–P96 = Kati 2, …)
+//
+// Numri i vendeve NUK shkruhet këtu: merret nga planimetria e përbashkët
+// (frontend/shared/js/lots.js) — i njëjti skedar që vizaton hartat 2D/3D.
+// Kështu serveri dhe hartat s'mund të dalin kurrë nga sinkroni.
+const { LOTS, ParkGeo } = require("../../../frontend/shared/js/lots.js");
+
+const range = (n) => Array.from({ length: n }, (_, i) => `P${i + 1}`);
+const SECTORS = Object.fromEntries(
+  Object.values(LOTS).map((lot) => [
+    lot.id,
+    { spots: range(ParkGeo.total(lot)), hasSensor: lot.kind === "physical" },
+  ])
+);
 
 function createDb(dbPath) {
   if (dbPath !== ":memory:") {
@@ -34,15 +44,19 @@ function createDb(dbPath) {
 // Migrime idempotente për databazat ekzistuese (CREATE TABLE IF NOT EXISTS
 // nuk i shton kolonat e reja në tabelat e vjetra).
 function migrate(db) {
-  const cols = db.prepare("PRAGMA table_info(admin_users)").all().map((c) => c.name);
-  if (cols.length && !cols.includes("must_change_password")) {
-    db.exec("ALTER TABLE admin_users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0");
-  }
+  const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  // Shton një kolonë vetëm nëse tabela ekziston dhe kolona mungon.
+  const addColumn = (table, name, ddl) => {
+    const cols = columns(table);
+    if (cols.length && !cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
+  };
+
+  addColumn("admin_users", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
 
   // Rezervimet: skema e vjetër (spot_id UNIQUE, until NOT NULL, pa statuse)
   // rindërtohet duke RUAJTUR të gjitha rreshtat ekzistues. Rreshtat e vjetër
   // marrin starts_at = created_at dhe status 'reserved'.
-  const resCols = db.prepare("PRAGMA table_info(reservations)").all().map((c) => c.name);
+  const resCols = columns("reservations");
   if (resCols.length && !resCols.includes("starts_at")) {
     db.exec(`
       BEGIN;
@@ -66,6 +80,45 @@ function migrate(db) {
       ALTER TABLE reservations_new RENAME TO reservations;
       CREATE INDEX IF NOT EXISTS idx_res_spot ON reservations(spot_id, status);
       CREATE INDEX IF NOT EXISTS idx_res_plate ON reservations(plate, status);
+      COMMIT;
+    `);
+  }
+
+  // Llogaritë e vizitorëve (emër opsional + telefon + targë) dhe verifikimi
+  // i vendit me QR — kolona të reja në tabelat ekzistuese.
+  addColumn("reservations", "phone", "TEXT");
+  addColumn("reservations", "visitor_id", "INTEGER");
+  // Fatura dhe pagesa e rezervimit (rreshtat e vjetër mbeten pa shumë = pa pagesë)
+  addColumn("reservations", "amount_cents", "INTEGER");
+  addColumn("reservations", "invoice_no", "TEXT");
+  addColumn("reservations", "paid_at", "INTEGER");
+  addColumn("reservations", "pay_method", "TEXT");
+  addColumn("parking_sessions", "phone", "TEXT");
+  addColumn("parking_sessions", "visitor_id", "INTEGER");
+  addColumn("parking_sessions", "verified_at", "INTEGER");
+  addColumn("qr_scans", "visitor_id", "INTEGER");
+  addColumn("qr_scans", "session_id", "INTEGER");
+  addColumn("qr_scans", "scanned_ms", "INTEGER");
+  addColumn("visitor_tokens", "visitor_id", "INTEGER REFERENCES visitors(id) ON DELETE CASCADE");
+
+  // Ngjarjet e portës: CHECK-u i vjetër lejonte vetëm 'entry'/'exit'. SQLite
+  // s'e ndryshon dot një CHECK — tabela rindërtohet duke ruajtur rreshtat.
+  const gate = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gate_events'").get();
+  if (gate && !gate.sql.includes("'denied'")) {
+    db.exec(`
+      BEGIN;
+      CREATE TABLE gate_events_new (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        type        TEXT NOT NULL CHECK (type IN ('entry','exit','denied','full')),
+        plate       TEXT,
+        details     TEXT,
+        source      TEXT NOT NULL DEFAULT 'bridge',
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO gate_events_new (id, type, plate, source, created_at)
+        SELECT id, type, plate, source, created_at FROM gate_events;
+      DROP TABLE gate_events;
+      ALTER TABLE gate_events_new RENAME TO gate_events;
       COMMIT;
     `);
   }

@@ -1,0 +1,180 @@
+/* ============================================================
+   Paneli i adminit — korniza (ngarkohet VETËM nga frontend/admin).
+   Ngjyrat, kartat, tabelat dhe butonat vijnë nga stilet e përbashkëta
+   (shared/css). Këtu janë vetëm hyrja dhe menyja e panelit.
+   ============================================================ */
+
+/* ---------- Faqja e hyrjes ---------- */
+.login-screen {
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center;
+  padding: 24px 16px;
+}
+.login-screen[hidden] { display: none; }
+.login-card { width: min(420px, 100%); padding: 30px 28px 24px; }
+.login-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.login-brand b { display: block; font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
+.login-brand small { color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.login-card h1 { font-size: 1.15rem; font-weight: 800; margin-bottom: 4px; }
+.login-card .login-sub { color: var(--muted); font-size: .86rem; margin-bottom: 18px; }
+.login-foot { margin-top: 16px; text-align: center; font-size: .74rem; color: var(--muted); line-height: 1.6; }
+
+/* ---------- Menyja anësore ---------- */
+.admin-app .side-menu { gap: 2px; }
+.admin-app .side-menu a { padding: 9px 13px; font-size: .88rem; }
+.side-menu .side-sep { height: 1px; background: var(--border); margin: 8px 6px; flex-shrink: 0; }
+
+.admin-user {
+  display: flex; align-items: center; gap: 11px;
+  padding: 11px 12px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--card2);
+}
+.admin-user b { display: block; font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-user small { color: var(--muted); font-size: .72rem; text-transform: capitalize; }
+.admin-app .side-note { line-height: 1.9; }
+
+/* ---------- Shiriti i sipërm ---------- */
+.admin-title { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+@media print {
+  .login-screen { display: none; }
+}
+
+/* Në desktop titulli i seksionit është te faqja vetë; shiriti e tregon
+   vetëm në telefon, ku menyja anësore është e mbyllur. */
+@media (min-width: 861px) { .admin-title { visibility: hidden; } }
+
+/* Kartat e përmbledhjes mbushin rreshtin (7 karta në një rresht në desktop) */
+.admin-app .stats-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+/* Njoftimi "me cilin server je lidhur" te faqja e hyrjes */
+.login-server { margin-bottom: 14px; font-size: .84rem; line-height: 1.5; border: 1px dashed var(--warning); background: var(--warning-soft); color: var(--text); }
+.login-foot a { color: var(--primary); }
+.login-foot .mono { font-size: .72rem; }
+
+/* ---------- Përmbledhja: rreshtat e parkingjeve hapin "Vendet e parkimit" ---------- */
+.lot-table tr[data-open-lot] { cursor: pointer; transition: background .12s; }
+.lot-table tr[data-open-lot]:hover, .lot-table tr[data-open-lot]:focus-visible { background: var(--primary-soft); outline: none; }
+.lot-table tr.lt-sub td { padding-top: 6px; padding-bottom: 6px; font-size: .82rem; }
+.lot-table tr.lt-sub td:first-child { padding-left: 26px; }
+.lot-table tr.lt-sub .num { min-width: 32px; padding: 2px 8px; font-size: .78rem; }
+.lot-table tr.lt-sub .lt-bar { height: 5px; }
+
+/* ---------- Vendet e parkimit: parkingjet, filtrat, tabela dhe harta ---------- */
+.filters [hidden] { display: none; }
+.card-bar > .filters { flex: 1 1 320px; }
+.card-bar > h2 + .filters { justify-content: flex-end; }
+.filters input[type="search"] { flex: 0 1 290px; width: 290px; min-width: 0; }
+.filters #fClear { margin-left: auto; }
+.sp-lots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.sp-lot {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 10px;
+  padding: 13px 15px; border-radius: 16px; text-align: left; cursor: pointer; font: inherit; color: var(--text);
+  border: 1px solid var(--border); background: var(--card);
+  transition: border-color .15s, box-shadow .15s, transform .14s;
+}
+.sp-lot:hover { border-color: var(--primary); transform: translateY(-1px); }
+.sp-lot.on { border-color: var(--primary); background: var(--primary-soft); box-shadow: var(--glow); }
+.sp-lot b { display: block; font-size: .92rem; }
+.sp-lot small { display: block; color: var(--muted); font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-lot .sl-free { font-size: 1.5rem; font-weight: 800; line-height: 1; text-align: right; color: var(--success); font-variant-numeric: tabular-nums; }
+.sp-lot .sl-free small { font-size: .62rem; font-weight: 500; margin-top: 3px; }
+.sp-bar { grid-column: 1 / -1; display: flex; height: 6px; margin-top: 6px; border-radius: 99px; overflow: hidden; background: var(--offline-soft); }
+.sp-bar i { display: block; height: 100%; transition: width .4s; }
+.sp-bar .o { background: var(--danger); }
+.sp-bar .r { background: var(--warning); }
+.sp-bar .f { background: var(--success); }
+
+/* Simulimi i trafikut (Parking 2–4) */
+.sim-card { padding: 13px 18px; margin-bottom: 16px; }
+.sim-card[hidden] { display: none; }
+.sim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.sim-row .sim-title { display: flex; align-items: center; gap: 8px; font-size: .92rem; margin-right: 6px; }
+.sim-row label { font-size: .82rem; color: var(--muted); }
+.sim-row label b { display: inline-block; min-width: 3.4ch; color: var(--text); font-variant-numeric: tabular-nums; }
+.sim-row input[type="range"] { flex: 1 1 160px; max-width: 260px; accent-color: var(--primary); }
+.sim-card > p { margin-top: 8px; line-height: 1.5; }
+.sim-card #simInfo { color: var(--text); }
+
+.sp-sum {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+  padding: 11px 20px; border-bottom: 1px solid var(--border); font-size: .82rem; color: var(--muted);
+}
+.sp-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sp-sum .sp-hint { margin-left: auto; font-size: .74rem; }
+.sp-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--offline); }
+.sp-dot.free { background: var(--success); }
+.sp-dot.occupied { background: var(--danger); }
+.sp-dot.reserved { background: var(--warning); }
+
+.pager .pager-size { display: flex; align-items: center; gap: 8px; margin-right: auto; }
+.pager .pager-size select {
+  padding: 5px 8px; border-radius: 8px; font-size: .78rem;
+  border: 1px solid var(--border); background: var(--card2); color: var(--text);
+}
+
+.sp-map { display: grid; gap: 22px; padding: 18px 20px 22px; }
+.sp-floor h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; font-size: .96rem; }
+.sp-floor h3 small { color: var(--muted); font-size: .74rem; font-weight: 500; }
+.sp-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr)); gap: 14px; }
+.sp-lane { padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--card2); overflow-x: auto; }
+.sp-lane header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 9px; font-size: .74rem; color: var(--muted); white-space: nowrap; }
+.sp-lane header b { color: var(--text); font-size: .82rem; }
+.sp-row { display: grid; grid-template-columns: repeat(var(--cols), minmax(24px, 1fr)); gap: 4px; }
+.sp-road {
+  height: 16px; margin: 5px 0;
+  background: repeating-linear-gradient(90deg, var(--border) 0 14px, transparent 14px 26px) center / 100% 2px no-repeat;
+}
+.sp-tile {
+  display: grid; place-items: center; min-width: 0; height: 34px; padding: 0;
+  border-radius: 6px; border: 1px solid var(--offline); background: var(--offline-soft); color: var(--offline);
+  font: 700 .68rem/1 ui-monospace, "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums;
+  cursor: pointer; transition: transform .1s, opacity .15s;
+}
+.sp-tile.free { border-color: var(--success); background: var(--success-soft); color: var(--success); }
+.sp-tile.occupied { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.sp-tile.reserved { border-color: var(--warning); background: var(--warning-soft); color: var(--warning); }
+.sp-tile.dim { opacity: .2; }
+span.sp-tile { cursor: default; }
+button.sp-tile:hover, button.sp-tile:focus-visible { opacity: 1; transform: scale(1.12); outline: 2px solid var(--primary); outline-offset: 1px; position: relative; z-index: 1; }
+
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Çelësat e vendeve, targat dhe etiketat s'thyhen në dy rreshta */
+.admin-app .tbl .mono, .admin-app .tbl .badge { white-space: nowrap; }
+
+@media (max-width: 1180px) { .sp-lots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  #spBody .tbl { min-width: 900px; }
+  #vOpen .tbl, #vDone .tbl { min-width: 680px; }
+}
+@media (max-width: 640px) {
+  .sp-lots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sp-lot:first-child { grid-column: 1 / -1; }
+  .filters input[type="search"] { flex: 1 1 100%; width: 100%; }
+  .sp-lot { padding: 10px 12px; }
+  .sp-lot .sl-free { font-size: 1.25rem; }
+  .sp-sum { padding: 10px 14px; }
+  .sp-sum .sp-hint { margin-left: 0; flex-basis: 100%; }
+  .sp-map { padding: 14px 12px 18px; }
+  .pager .pager-size { margin-right: 0; flex-basis: 100%; justify-content: center; }
+  .modal-actions .btn { flex: 1 1 auto; }
+}
+
+/* ---------- Lidhja Arduino: diagnostika e maketës ---------- */
+.diag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.diag-tile {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px;
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--card2);
+  border-left: 4px solid var(--offline);
+}
+.diag-tile.free { border-left-color: var(--success); }
+.diag-tile.occupied { border-left-color: var(--danger); }
+.diag-tile.exit { border-left-color: var(--primary); }
+.diag-tile.reserved { border-left-color: var(--warning); }
+.diag-tile .dt-name { font-weight: 800; font-size: 1rem; }
+.diag-tile .dt-cm { font: 700 .86rem ui-monospace, "SF Mono", Consolas, monospace; text-align: right; }
+.diag-tile .dt-sub { grid-column: 1 / -1; color: var(--muted); font-size: .72rem; order: 3; }
+.diag-tile .badge { grid-column: 1 / -1; justify-self: start; margin-top: 6px; order: 4; }
+.steps-list { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: .86rem; line-height: 1.55; color: var(--text); }
+.steps-list b { color: var(--primary); }

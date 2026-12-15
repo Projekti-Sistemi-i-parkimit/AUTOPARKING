@@ -51,11 +51,13 @@ module.exports = function spotsRoutes(db, parking) {
       .get(row.id, Date.now(), Date.now());
     const session = db
       .prepare(
-        `SELECT visitor_name AS name, plate, started_at, planned_until
+        `SELECT visitor_name AS name, plate, started_at, planned_until,
+                CASE WHEN verified_at IS NULL THEN 0 ELSE 1 END AS verified
          FROM parking_sessions WHERE spot_id = ? AND ended_at IS NULL`
       )
       .get(row.id);
     const { id, ...spot } = row;
+    if (session) session.verified = !!session.verified;
     res.json({ ...spot, reservation: reservation || null, active_session: session || null });
   });
 

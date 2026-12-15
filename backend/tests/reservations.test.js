@@ -129,6 +129,13 @@ test("check-in/check-out me QR: kohët reale, statuset dhe idempotenca", async (
   // Check-out para check-in → 409
   assert.equal((await t.api("POST", `/api/reservation/${qr}/checkout`)).status, 409);
 
+  // Pa pagesë rampa s'hapet: check-in refuzohet me 402 dhe vendi mbetet i lirë
+  const noPay = await t.api("POST", `/api/reservation/${qr}/checkin`);
+  assert.equal(noPay.status, 402);
+  assert.match(noPay.json.error, /Fatura/);
+  assert.equal((await t.api("GET", "/api/spots/C-P7")).json.status, "free");
+  assert.equal((await t.api("POST", `/api/reservation/${qr}/pay`, { body: { method: "card" } })).status, 200);
+
   const inR = await t.api("POST", `/api/reservation/${qr}/checkin`);
   assert.equal(inR.status, 200);
   assert.equal(inR.json.status, "active");

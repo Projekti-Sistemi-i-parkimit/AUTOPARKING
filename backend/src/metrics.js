@@ -137,7 +137,7 @@ function createMetrics(db) {
         .all(Date.now())) {
         bySector.set(r.sector, r.n);
       }
-      for (const sector of ["B", "C"]) {
+      for (const sector of ["B", "C", "D"]) {
         L.push(`parkimi_reservations_active{sector="${sector}"} ${bySector.get(sector) || 0}`);
       }
       L.push("# HELP parkimi_reservation_requests_total Kërkesat POST /api/reserve sipas rezultatit");
@@ -159,7 +159,7 @@ function createMetrics(db) {
         .all()) {
         open.set(r.sector, r.n);
       }
-      for (const sector of ["A", "B", "C"]) {
+      for (const sector of ["A", "B", "C", "D"]) {
         L.push(`parkimi_parking_sessions_active{sector="${sector}"} ${open.get(sector) || 0}`);
       }
       L.push("# HELP parkimi_parking_sessions_completed Qëndrimet e përfunduara (historiku)");
@@ -217,7 +217,7 @@ function createMetrics(db) {
       }
       L.push("# HELP parkimi_gate_events_total Ngjarjet e portës sipas tipit (historiku)");
       L.push("# TYPE parkimi_gate_events_total counter");
-      for (const type of ["entry", "exit"]) {
+      for (const type of ["entry", "exit", "denied", "full"]) {
         L.push(
           `parkimi_gate_events_total{type="${type}"} ${db.prepare("SELECT COUNT(*) AS n FROM gate_events WHERE type = ?").get(type).n}`
         );

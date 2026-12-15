@@ -60,18 +60,25 @@ async function startTestServer(configOverrides = {}) {
     return r.json.token;
   }
 
-  async function visitorLogin(name = "Testuesi", plate = "01-999-ZZ") {
-    const r = await api("POST", "/api/login", { body: { name, plate } });
+  // Llogaria e vizitorit identifikohet nga telefoni — testet nxjerrin një
+  // numër unik nga targa, që çdo targë të jetë llogari më vete.
+  function phoneFor(plate) {
+    return "044" + [...String(plate)].map((c) => c.charCodeAt(0) % 10).join("");
+  }
+
+  async function visitorLogin(name = "Testuesi", plate = "01-999-ZZ", phone = phoneFor(plate)) {
+    const r = await api("POST", "/api/login", { body: { name, plate, phone } });
     return r.json.token;
   }
 
   function close() {
+    app.locals.simulator.stop({ persist: false });
     app.locals.hub.close();
     server.close();
     db.close();
   }
 
-  return { api, base, db, app, adminLogin, visitorLogin, bridgeKey: bridge.key, close };
+  return { api, base, db, app, adminLogin, visitorLogin, phoneFor, bridgeKey: bridge.key, close };
 }
 
 module.exports = { startTestServer, ADMIN };

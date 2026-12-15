@@ -77,18 +77,40 @@ function requireApiKey(db) {
   };
 }
 
-// Vërteton token-in e vizitorit (hyrja emër+targë nga frontend-i).
+// Gjen llogarinë e vizitorit nga token-i Bearer (ose null).
+// Token-ët e vjetër pa llogari (visitor_id NULL) nuk vlejnë më — vizitori
+// regjistrohet një herë me telefon + targë dhe njihet automatikisht.
+function visitorFromRequest(db, req) {
+  const token = bearerToken(req);
+  if (!token) return null;
+  return (
+    db
+      .prepare(
+        `SELECT v.id, v.name, v.phone, v.plate
+         FROM visitor_tokens t JOIN visitors v ON v.id = t.visitor_id
+         WHERE t.token_hash = ?`
+      )
+      .get(hashToken(token)) || null
+  );
+}
+
+// Vërteton token-in e vizitorit (llogaria: emër opsional + telefon + targë).
 function requireVisitor(db) {
   return (req, res, next) => {
-    const token = bearerToken(req);
-    if (!token) return res.status(401).json({ error: "Duhet të kyçeni fillimisht" });
-    const row = db
-      .prepare("SELECT id, name, plate FROM visitor_tokens WHERE token_hash = ?")
-      .get(hashToken(token));
+    if (!bearerToken(req)) return res.status(401).json({ error: "Duhet të kyçeni fillimisht" });
+    const row = visitorFromRequest(db, req);
     if (!row) return res.status(401).json({ error: "Token i pavlefshëm, kyçuni përsëri" });
     req.visitor = row;
     next();
   };
 }
 
-module.exports = { requireAdmin, requireRole, requireApiKey, requireVisitor };
+// Si requireVisitor, por pa e detyruar kyçjen: req.visitor = llogaria ose null.
+function optionalVisitor(db) {
+  return (req, res, next) => {
+    req.visitor = visitorFromRequest(db, req);
+    next();
+  };
+}
+
+module.exports = { requireAdmin, requireRole, requireApiKey, requireVisitor, optionalVisitor };

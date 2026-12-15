@@ -42,31 +42,43 @@ module.exports = function bridgeRoutes(db, parking, hub) {
     res.json({ ok: true, applied: known.length, changed: changes.length, unknown_keys: unknownKeys });
   });
 
-  // POST /api/events  { type: "entry"|"exit", plate? }
+  // POST /api/events  { type: "entry"|"exit"|"denied"|"full", plate?, details? }
+  //   entry/exit — veturë kaloi te barriera
+  //   denied     — dalja u REFUZUA: vendi (details, p.sh. "A-P3") u lirua pa
+  //                u skanuar QR-ja e tij — barriera mbetet e mbyllur
+  //   full       — hyrja u refuzua: parkingu është plot
   router.post("/events", apiKey, (req, res) => {
-    const type = requireEnum((req.body || {}).type, "type", ["entry", "exit"]);
+    const type = requireEnum((req.body || {}).type, "type", ["entry", "exit", "denied", "full"]);
     const plate = req.body.plate ? requireString(req.body.plate, "plate", { max: 15 }) : null;
+    const details = req.body.details ? requireString(String(req.body.details), "details", { max: 100 }) : null;
     const info = db
-      .prepare("INSERT INTO gate_events (type, plate, source) VALUES (?, ?, ?)")
-      .run(type, plate, req.apiKey.name);
-    const event = { id: info.lastInsertRowid, type, plate, source: req.apiKey.name };
+      .prepare("INSERT INTO gate_events (type, plate, details, source) VALUES (?, ?, ?, ?)")
+      .run(type, plate, details, req.apiKey.name);
+    const event = { id: info.lastInsertRowid, type, plate, details, source: req.apiKey.name };
     hub.broadcast("gate_event", event);
     res.status(201).json(event);
   });
 
-  // POST /api/barrier  { status: "open"|"closed"|"error", reason? }
+  // POST /api/barrier  { status: "open"|"closed"|"error", gate?: "in"|"out", reason? }
+  //   gate "in" = barriera e HYRJES, "out" = barriera e DALJES; pa "gate" = të dyja.
+  //   "status" në përgjigje/SSE është gjendja e përmbledhur (e hapur kur
+  //   cilado është hapur); "gates" jep gjendjen e secilës.
   router.post("/barrier", apiKey, (req, res) => {
-    const status = requireEnum((req.body || {}).status, "status", ["open", "closed", "error"]);
-    const reason = req.body.reason ? requireString(req.body.reason, "reason", { max: 200 }) : null;
+    const body = req.body || {};
+    const status = requireEnum(body.status, "status", ["open", "closed", "error"]);
+    const gate = body.gate == null ? null : requireEnum(body.gate, "gate", ["in", "out"]);
+    const reason = body.reason ? requireString(body.reason, "reason", { max: 200 }) : null;
     const current = db.prepare("SELECT status FROM barrier_state WHERE id = 1").get();
-    db.prepare("UPDATE barrier_state SET status = ?, updated_at = datetime('now') WHERE id = 1").run(status);
+    const next = parking.setGate(gate, status);
+    db.prepare("UPDATE barrier_state SET status = ?, updated_at = datetime('now') WHERE id = 1").run(next.status);
     db.prepare("INSERT INTO barrier_events (status, reason, source) VALUES (?, ?, ?)").run(
       status, reason, req.apiKey.name
     );
-    if (current.status !== status) {
-      hub.broadcast("barrier_update", { status, reason }, "barrier");
+    const changed = current.status !== next.status || next.changed;
+    if (changed) {
+      hub.broadcast("barrier_update", { status: next.status, reason, gate, gates: next.gates }, "barrier");
     }
-    res.json({ ok: true, status, changed: current.status !== status });
+    res.json({ ok: true, status: next.status, gates: next.gates, changed });
   });
 
   return router;

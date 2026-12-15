@@ -39,7 +39,7 @@ Rregullat e ekipit për modulet STC & SEW. Qëllimi: askush s'ia prish punën tj
 | Zona | Pronari | Ku ndodhet |
 |---|---|---|
 | Arduino / firmware | Erblin | `arduino/` |
-| Frontend / QR | Isra | `frontend/` |
+| Frontend / QR | Isra | `frontend/` (`public/` faqja e shoferëve, `admin/` paneli, `shared/` e përbashkëta) |
 | Skema parking e DB | Erdi | `backend/src/db/schema.sql` (grupi parking) |
 | Backend / API / auth / DevOps | Emir | `backend/` |
 | Rrjeti / hardueri fizik / deploy | Blend | `docs/HARDWARE.md` |
@@ -50,10 +50,11 @@ Ndryshimet ndërkufitare diskutohen paraprakisht në grupin e ekipit.
 ## Mjedisi lokal
 
 ```bash
+cp .env.example .env    # NË RRËNJË të repo-s — plotëso ADMIN_PASSWORD
 cd backend
 npm install
-cp .env.example .env    # plotëso ADMIN_PASSWORD
-npm run seed            # admini + çelësi API i urës (shfaqet vetëm një herë)
-npm start               # http://localhost:3000
-npm test                # 40 teste
+npm run seed            # çelësi API i urës (shfaqet vetëm një herë)
+npm start               # faqja publike :3000 + paneli i adminit :3100
+npm test                # 127 teste
 ```
+Në Windows mjafton dopio-klik mbi `start_app.bat` në rrënjë.
