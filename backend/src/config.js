@@ -11,8 +11,25 @@ if (fs.existsSync(envFile)) {
   process.loadEnvFile(envFile);
 }
 
+// Porta e panelit të adminit (server më vete). Lokalisht/Docker: 3100.
+// "off" (ose 0) = ky proces s'e nis panelin. Në Render ka vetëm një portë
+// publike, prandaj atje paneli s'niset pa ADMIN_PORT të vendosur enkas.
+function adminPort() {
+  const raw = String(process.env.ADMIN_PORT || "").trim().toLowerCase();
+  if (["off", "0", "false", "no", "none"].includes(raw)) return 0;
+  if (raw) return parseInt(raw, 10) || 0;
+  return process.env.RENDER ? 0 : 3100;
+}
+
 const config = {
   port: parseInt(process.env.PORT || "3000", 10),
+  // Paneli i adminit hapet në një server tjetër nga faqja publike:
+  //   ADMIN_PORT  porta e tij (default 3100)
+  //   ADMIN_BIND  nga ku pranon lidhje — default vetëm nga ky kompjuter
+  //   API_URL     vetëm për "npm run admin": serveri kryesor ku përcillet API-ja
+  adminPort: adminPort(),
+  adminBind: (process.env.ADMIN_BIND || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1")).trim(),
+  apiUrl: (process.env.API_URL || "").trim().replace(/\/+$/, ""),
   dbPath: process.env.DB_PATH || path.join(__dirname, "..", "data", "parking.db"),
   adminUsername: process.env.ADMIN_USERNAME || "",
   adminPassword: process.env.ADMIN_PASSWORD || "",
@@ -21,12 +38,21 @@ const config = {
   // URL-ja publike e faqes (p.sh. https://autoparkoje.onrender.com) — përdoret
   // në kodet QR që ato të hapen nga telefonat, jo "localhost". Bosh në zhvillim
   // lokal: frontend-i atëherë përdor adresën aktuale të shfletuesit.
-  publicBaseUrl: (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, ""),
+  // Në Render mjafton RENDER_EXTERNAL_URL (e vendos vetë platforma).
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, ""),
+  // Tarifa e REZERVIMIT (në cent): për orë kur rezervimi ka orar daljeje dhe
+  // fikse kur është "pa orar daljeje". 0 = rezervimet janë falas.
+  reservationRateCents: parseInt(process.env.RESERVATION_RATE_CENTS || "100", 10),
+  reservationOpenCents: parseInt(process.env.RESERVATION_OPEN_CENTS || "300", 10),
   // Pragjet e klasifikimit të distancës (shih README: ≤3cm = e zënë, ≤10cm = e lirë)
   occThresholdCm: parseFloat(process.env.OCC_THRESHOLD_CM || "3"),
   maxRangeCm: parseFloat(process.env.MAX_RANGE_CM || "10"),
   // Pas sa sekondash heshtjeje të Arduino-s vendet me sensor shënohen OFFLINE
   sensorOfflineS: parseFloat(process.env.SENSOR_OFFLINE_S || "45"),
+  // Simulimi i trafikut te parkingjet online (Parking 2–4): bosh/0/off = i
+  // fikur; një numër (p.sh. 70) = nis vetë me atë përqindje zënieje. Admini e
+  // ndez/fik edhe nga paneli — zgjedhja e tij ruhet në databazë dhe ka përparësi.
+  simulateTraffic: (process.env.SIMULATE_TRAFFIC || "").trim(),
 };
 
 // Validimi i kredencialeve të adminit nga environment-i — i NJËJTI mekanizëm

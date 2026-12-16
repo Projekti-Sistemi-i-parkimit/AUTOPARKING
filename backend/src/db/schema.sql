@@ -43,7 +43,13 @@ CREATE TABLE IF NOT EXISTS parking_sessions (
   plate         TEXT NOT NULL DEFAULT '-',
   started_at    INTEGER NOT NULL,            -- epoch ms (përputhet me frontend-in)
   planned_until INTEGER,
-  ended_at      INTEGER
+  ended_at      INTEGER,
+  phone         TEXT,                        -- telefoni i shoferit (nga llogaria)
+  visitor_id    INTEGER,                     -- llogaria e vizitorit (visitors.id) ose NULL
+  -- Koha kur shoferi e IDENTIFIKOI vendin (skanoi QR-në e vendit ose bëri
+  -- check-in me rezervim). NULL = vetura është aty, por askush s'e ka
+  -- skanuar kodin — barriera e daljes NUK hapet për të (shih firmware-in).
+  verified_at   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_open ON parking_sessions(spot_id) WHERE ended_at IS NULL;
 
@@ -62,16 +68,26 @@ CREATE TABLE IF NOT EXISTS reservations (
                  CHECK (status IN ('reserved','active','completed','cancelled','expired')),
   qr_token_hash  TEXT UNIQUE,                -- hash-i i token-it të QR-së (kurrë token-i)
   checked_in_at  INTEGER,                    -- hyrja REALE (epoch ms)
-  checked_out_at INTEGER                     -- dalja REALE (epoch ms)
+  checked_out_at INTEGER,                    -- dalja REALE (epoch ms)
+  phone          TEXT,                       -- numri i telefonit i rezervuesit
+  visitor_id     INTEGER,                    -- llogaria e vizitorit (visitors.id)
+  -- FATURA e rezervimit: shuma llogaritet në krijim; QR-ja e rezervimit hap
+  -- faturën dhe pagesën online. Pa pagesë (paid_at NULL) rampa nuk hapet.
+  amount_cents   INTEGER,                    -- shuma në cent (NULL/0 = pa pagesë)
+  invoice_no     TEXT,                       -- p.sh. "F-2026-00042"
+  paid_at        INTEGER,                    -- epoch ms i pagesës (NULL = e papaguar)
+  pay_method     TEXT                        -- card | ebanking | cash
 );
 CREATE INDEX IF NOT EXISTS idx_res_spot ON reservations(spot_id, status);
 CREATE INDEX IF NOT EXISTS idx_res_plate ON reservations(plate, status);
 
--- Ngjarjet e hyrjes/daljes nga parkingu.
+-- Ngjarjet e portës: hyrje, dalje, dalje e REFUZUAR (vendi s'e ka skanuar
+-- QR-në) dhe hyrje e refuzuar sepse parkingu është plot.
 CREATE TABLE IF NOT EXISTS gate_events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  type        TEXT NOT NULL CHECK (type IN ('entry','exit')),
+  type        TEXT NOT NULL CHECK (type IN ('entry','exit','denied','full')),
   plate       TEXT,
+  details     TEXT,                          -- p.sh. vendi që shkaktoi refuzimin ("A-P3")
   source      TEXT NOT NULL DEFAULT 'bridge',
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -108,7 +124,10 @@ CREATE TABLE IF NOT EXISTS qr_scans (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   spot_id     INTEGER NOT NULL REFERENCES spots(id) ON DELETE CASCADE,
   plate       TEXT NOT NULL,
-  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  visitor_id  INTEGER,                       -- llogaria që skanoi (ose NULL)
+  session_id  INTEGER,                       -- qëndrimi me të cilin u lidh skanimi (NULL = në pritje)
+  scanned_ms  INTEGER                        -- epoch ms i skanimit (për lidhjen me sensorin)
 );
 CREATE INDEX IF NOT EXISTS idx_qr_scans_plate ON qr_scans(plate, id DESC);
 
@@ -154,11 +173,35 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Token-ët e vizitorëve (hyrja e thjeshtë emër + targë nga frontend-i).
+-- Llogaritë e vizitorëve: emri (opsional), numri i telefonit (unik) dhe
+-- targa e veturës së parazgjedhur. Regjistrohen një herë — pajisja mban
+-- token-in dhe përdoruesi njihet automatikisht në çdo vizitë.
+CREATE TABLE IF NOT EXISTS visitors (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL DEFAULT '',
+  phone       TEXT NOT NULL UNIQUE,
+  plate       TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Token-ët e vizitorëve (një për pajisje/hyrje; ruhet vetëm hash-i).
+-- name/plate mbahen për përputhshmëri me rreshtat e vjetër; burimi i së
+-- vërtetës është tabela visitors (visitor_id).
 CREATE TABLE IF NOT EXISTS visitor_tokens (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   token_hash  TEXT NOT NULL UNIQUE,
   name        TEXT NOT NULL,
   plate       TEXT NOT NULL,
-  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  visitor_id  INTEGER REFERENCES visitors(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_visitor ON parking_sessions(visitor_id) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_res_visitor ON reservations(visitor_id, status);
+
+-- Cilësime të vogla të serverit që duhet t'i mbijetojnë rinisjes (çelës → vlerë
+-- JSON), p.sh. gjendja e simulimit të trafikut të parkingjeve online.
+CREATE TABLE IF NOT EXISTS settings (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
 );

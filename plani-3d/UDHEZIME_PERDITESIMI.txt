@@ -1,0 +1,1 @@
+Parking 3: pemë 3D dhe brez i gjelbër. Navigimi: shigjeta të animuara gradualisht dhe afrim i kamerës. Paneli Pagesa: numërim demonstrues dhe llogaritje tarife, JO sesion/pagesë reale në MySQL. Parking 4: modeli bazë me kate nga versioni i mëparshëm. Ruaj backup përpara instalimit. Vendose përmbajtjen në C:\xampp\htdocs\ParkSmart3D\, jo në një dosje të dyfishtë.

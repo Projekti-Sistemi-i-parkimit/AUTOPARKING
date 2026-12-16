@@ -1,0 +1,6 @@
+1. Bëj backup të databazës parksmart3d_db.
+2. Kopjo përmbajtjen e dosjes ParkSmart3D në C:\xampp\htdocs\ParkSmart3D\ (JO dosje brenda dosjes).
+3. Hape http://localhost/ParkSmart3D/configure_parking.php vetëm një herë.
+4. Hape http://localhost/ParkSmart3D/ dhe Ctrl+F5.
+Parking 1: 8 vende; Parking 2: 40 vende; Parking 3: 24 vende jashtë; Parking 4: 4 kate nga 16 vende.
+Skripti nuk fshin vende ekzistuese, prandaj nëse DB ka më shumë vende, numrat realë mund të jenë më të lartë.

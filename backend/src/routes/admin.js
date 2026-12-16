@@ -1,5 +1,6 @@
 "use strict";
 
+const os = require("os");
 const { Router } = require("express");
 const { HttpError } = require("../middleware/errors");
 const { requireAdmin, requireRole } = require("../middleware/auth");
@@ -13,7 +14,7 @@ const { logAction } = require("../services/audit");
 // Rrugët administrative (M3): hyrja/dalja, menaxhimi i përdoruesve dhe
 // çelësave API, dhe leximi i audit log-ut. Të gjitha përveç login-it
 // kërkojnë Bearer token; veprimet e ndjeshme kërkojnë rolin "admin" (RBAC).
-module.exports = function adminRoutes(db, config, hub, adminAuth, parking) {
+module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simulator) {
   const router = Router();
 
   // Kufizues i përpjekjeve të dështuara të login-it (mbrojtje nga brute-force).
@@ -35,6 +36,79 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking) {
       e.count += 1;
     }
   }
+
+  // ---------- Hyrja e parë: llogaria e adminit caktohet nga vetë përdoruesi ----------
+  // Derisa në databazë s'ka asnjë admin me fjalëkalim të vetin, paneli e
+  // pyet përdoruesin çfarë emri dhe fjalëkalimi do ("hyrja e parë është e lirë").
+  // SIGURIA: lejohet VETËM nga kompjuteri ku punon serveri (lidhje loopback,
+  // pa proxy) — kështu në një server publik (Render) askush nga interneti
+  // s'mund ta marrë panelin; atje vlejnë ADMIN_USERNAME / ADMIN_PASSWORD.
+  const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+  const isLocalRequest = (req) =>
+    LOOPBACK.has(req.socket.remoteAddress || "") && !req.headers["x-forwarded-for"];
+  const hasOwnAdmins = () =>
+    !!db.prepare("SELECT 1 FROM admin_users WHERE password_hash != ? LIMIT 1").get(ENV_MANAGED_HASH);
+
+  function openSession(user) {
+    const token = generateToken("at_");
+    const expiresAt = new Date(Date.now() + config.sessionTtlHours * 3600_000).toISOString();
+    db.prepare(
+      "INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at) VALUES (?, ?, ?)"
+    ).run(user.id, hashToken(token), expiresAt);
+    db.prepare("UPDATE admin_users SET last_login = datetime('now') WHERE id = ?").run(user.id);
+    return {
+      token,
+      role: user.role,
+      username: user.username,
+      expires_at: expiresAt,
+      must_change_password: !!user.must_change_password,
+    };
+  }
+
+  // GET /api/admin/setup → { needed } — a duhet krijuar llogaria e parë?
+  router.get("/admin/setup", (req, res) => {
+    res.json({ needed: isLocalRequest(req) && !hasOwnAdmins() });
+  });
+
+  // POST /api/admin/setup  { username, password } → si login-i (token)
+  router.post("/admin/setup", (req, res) => {
+    if (!isLocalRequest(req)) {
+      throw new HttpError(403, "Llogaria e parë e adminit krijohet vetëm nga kompjuteri ku punon serveri");
+    }
+    if (hasOwnAdmins()) {
+      throw new HttpError(409, "Llogaria e adminit është krijuar tashmë — kyçu me të");
+    }
+    const username = requireString((req.body || {}).username, "username", { min: 3, max: 50 });
+    if (!/^[A-Za-z0-9._-]+$/.test(username)) {
+      throw new HttpError(400, "Emri i përdoruesit: vetëm shkronja, numra, pikë, vizë (min. 3 karaktere, pa hapësira)");
+    }
+    const password = typeof req.body.password === "string" ? req.body.password : "";
+    if (password.length > 200) throw new HttpError(400, "Fjalëkalimi është shumë i gjatë");
+    const valid = adminAuthStatus(username, password);
+    if (!valid.enabled) {
+      throw new HttpError(400, password.length < 8
+        ? "Fjalëkalimi duhet të ketë të paktën 8 karaktere"
+        : "Ky fjalëkalim është shumë i thjeshtë — zgjidh një tjetër");
+    }
+    // Emri mund të jetë i njëjtë me adminin e environment-it: rreshti i tij
+    // merr fjalëkalimin e ri (hash scrypt) — s'krijohet llogari e dyfishtë.
+    const hash = hashPassword(password);
+    const existing = db.prepare("SELECT id FROM admin_users WHERE username = ?").get(username);
+    let id;
+    if (existing) {
+      db.prepare(
+        "UPDATE admin_users SET password_hash = ?, role = 'admin', must_change_password = 0 WHERE id = ?"
+      ).run(hash, existing.id);
+      id = existing.id;
+    } else {
+      id = db
+        .prepare("INSERT INTO admin_users (username, password_hash, role) VALUES (?, ?, 'admin')")
+        .run(username, hash).lastInsertRowid;
+    }
+    loginFails.delete(req.ip);
+    logAction(db, id, "admin_setup", { username });
+    res.status(201).json(openSession({ id, username, role: "admin", must_change_password: 0 }));
+  });
 
   // POST /api/admin/login  { username, password }
   //   → { token, role, expires_at, must_change_password }
@@ -83,20 +157,8 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking) {
       throw new HttpError(401, "Emri i përdoruesit ose fjalëkalimi është gabim");
     }
     loginFails.delete(req.ip);
-    const token = generateToken("at_");
-    const expiresAt = new Date(Date.now() + config.sessionTtlHours * 3600_000).toISOString();
-    db.prepare(
-      "INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at) VALUES (?, ?, ?)"
-    ).run(user.id, hashToken(token), expiresAt);
-    db.prepare("UPDATE admin_users SET last_login = datetime('now') WHERE id = ?").run(user.id);
     logAction(db, user.id, "login", { username });
-    res.json({
-      token,
-      role: user.role,
-      username: user.username,
-      expires_at: expiresAt,
-      must_change_password: !!user.must_change_password,
-    });
+    res.json(openSession(user));
   });
 
   const auth = requireAdmin(db);
@@ -211,10 +273,89 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking) {
     db.prepare("UPDATE barrier_state SET status = ?, updated_at = datetime('now') WHERE id = 1").run(status);
     db.prepare("INSERT INTO barrier_events (status, reason, source) VALUES (?, ?, ?)").run(status, reason, source);
     logAction(db, req.admin.id, "barrier_control", { status, reason });
-    if (current.status !== status && hub) {
-      hub.broadcast("barrier_update", { status, reason }, "barrier");
-    }
+    // "source: admin" i tregon urës së Arduino-s (Admin → Lidhja Arduino) që
+    // kjo është KOMANDË për servon — jo jehonë e gjendjes që raportoi vetë
+    // Arduino. Dërgohet gjithmonë (pa dedupe), që komanda të përsëritet dot.
+    const next = parking ? parking.setGate(null, status) : { gates: { in: status, out: status } };
+    if (hub) hub.broadcast("barrier_update", { status, reason, source: "admin", gate: null, gates: next.gates });
     res.json({ ok: true, status, changed: current.status !== status });
+  });
+
+  // GET /api/admin/network — adresat e serverit në rrjetin lokal (IPv4), që
+  // QR-të e printuara të hapen nga telefonat në të njëjtin Wi-Fi (jo "localhost").
+  router.get("/admin/network", auth, (req, res) => {
+    // Porta e faqes PUBLIKE (QR-të i hapin shoferët) — jo ajo e panelit të adminit
+    const port = config.port || req.socket.localPort;
+    const urls = [];
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const ni of list || []) {
+        if (ni.family === "IPv4" && !ni.internal) urls.push(`http://${ni.address}:${port}`);
+      }
+    }
+    res.json({ lan_urls: urls, public_base_url: config.publicBaseUrl || null });
+  });
+
+  // GET /api/admin/visitors — llogaritë e regjistruara (emër, telefon, targë)
+  router.get("/admin/visitors", auth, (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT v.id, v.name, v.phone, v.plate, v.created_at,
+                (SELECT s.spot_key FROM parking_sessions p JOIN spots s ON s.id = p.spot_id
+                  WHERE p.visitor_id = v.id AND p.ended_at IS NULL ORDER BY p.id DESC LIMIT 1) AS parked_at
+         FROM visitors v ORDER BY v.id DESC LIMIT 200`
+      )
+      .all();
+    res.json({ data: rows });
+  });
+
+  // GET /api/admin/reservations — rezervimet në fuqi me kontaktin e rezervuesit
+  router.get("/admin/reservations", auth, (req, res) => {
+    parking.expireReservations();
+    const rows = db
+      .prepare(
+        `SELECT r.id, s.spot_key AS key, r.visitor_name AS name, r.phone, r.plate,
+                r.starts_at, r.until, r.status, r.checked_in_at,
+                r.invoice_no, r.amount_cents, r.paid_at, r.pay_method
+         FROM reservations r JOIN spots s ON s.id = r.spot_id
+         WHERE r.status IN ('reserved','active') ORDER BY r.starts_at LIMIT 1000`
+      )
+      .all();
+    res.json({ data: rows.map((r) => ({ ...r, paid: parking.isPaid(r) })) });
+  });
+
+  // GET /api/admin/invoices — faturat e rezervimeve (100 të fundit) + totalet
+  router.get("/admin/invoices", auth, (req, res) => {
+    parking.expireReservations();
+    const rows = db
+      .prepare(
+        `SELECT r.id, r.invoice_no, s.spot_key AS key, r.visitor_name AS name, r.plate, r.status,
+                r.created_at, r.starts_at, r.until, r.amount_cents, r.paid_at, r.pay_method
+         FROM reservations r JOIN spots s ON s.id = r.spot_id
+         WHERE r.amount_cents > 0 ORDER BY r.id DESC LIMIT 100`
+      )
+      .all();
+    const totals = db
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN paid_at IS NOT NULL THEN amount_cents END), 0) AS paid_cents,
+                COUNT(CASE WHEN paid_at IS NOT NULL THEN 1 END) AS paid_count,
+                COALESCE(SUM(CASE WHEN paid_at IS NULL AND status IN ('reserved','active') THEN amount_cents END), 0) AS due_cents,
+                COUNT(CASE WHEN paid_at IS NULL AND status IN ('reserved','active') THEN 1 END) AS due_count
+         FROM reservations WHERE amount_cents > 0`
+      )
+      .get();
+    res.json({
+      data: rows.map((r) => ({ ...r, paid: r.paid_at != null })),
+      totals: { ...totals, currency: parking.tariff().currency },
+    });
+  });
+
+  // POST /api/admin/reservations/:id/pay — pagesë KESH te sporteli (admin/operator)
+  router.post("/admin/reservations/:id/pay", auth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, "ID e pavlefshme e rezervimit");
+    const r = parking.payReservation(id, "cash");
+    logAction(db, req.admin.id, "reservation_paid_cash", { id, key: r.spot_key, invoice: r.invoice_no });
+    res.json({ ok: true, id, key: r.spot_key, paid: true, paid_at: r.paid_at, method: r.pay_method });
   });
 
   // POST /api/admin/spots/:key/status  { status: "free"|"occupied" }
@@ -230,6 +371,34 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking) {
     const changes = parking.ingest([{ key: spot.spot_key, status }], { recordReadings: false });
     logAction(db, req.admin.id, "spot_status_set", { key: spot.spot_key, status });
     res.json({ ok: true, key: spot.spot_key, status, changed: changes.length > 0 });
+  });
+
+  // GET /api/admin/simulator — gjendja e simulimit të trafikut (Parking 2–4)
+  router.get("/admin/simulator", auth, (req, res) => {
+    if (!simulator) throw new HttpError(404, "Simulimi i trafikut s'është i disponueshëm");
+    res.json(simulator.status());
+  });
+
+  // POST /api/admin/simulator  { action: "start"|"stop"|"clear", target_pct? }
+  //   start  mbush parkingjet online deri te zënia e synuar dhe nis lëvizjen
+  //   stop   ndalon lëvizjen (veturat e simuluara mbeten)
+  //   clear  ndalon dhe largon të gjitha veturat e simuluara
+  // Maketa (Parking 1), rezervimet dhe veturat e shoferëve s'preken kurrë.
+  router.post("/admin/simulator", auth, (req, res) => {
+    if (!simulator) throw new HttpError(404, "Simulimi i trafikut s'është i disponueshëm");
+    const body = req.body || {};
+    const action = requireEnum(body.action, "action", ["start", "stop", "clear"]);
+    let targetPct;
+    if (body.target_pct != null) {
+      targetPct = Number(body.target_pct);
+      if (!Number.isFinite(targetPct) || targetPct < simulator.MIN_PCT || targetPct > simulator.MAX_PCT) {
+        throw new HttpError(400, `Fusha "target_pct" duhet të jetë mes ${simulator.MIN_PCT} dhe ${simulator.MAX_PCT}`);
+      }
+    }
+    const status = action === "start" ? simulator.start({ targetPct })
+      : action === "stop" ? simulator.stop() : simulator.clear();
+    logAction(db, req.admin.id, `simulator_${action}`, { target_pct: status.target_pct, simulated: status.simulated });
+    res.json(status);
   });
 
   // GET /api/admin/audit-log?page=1&limit=50

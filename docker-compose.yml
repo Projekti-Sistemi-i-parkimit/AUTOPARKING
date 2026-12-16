@@ -5,8 +5,8 @@
 # KUJDES:  "docker compose down -v" FSHIN databazën — mos e përdor në operim normal.
 #
 # Konfigurimi merret nga skedari .env në rrënjën e repo-s (shih .env.example).
-# Arkitektura: një shërbim i vetëm — backend-i Node shërben edhe frontend-in
-# statik dhe mban SQLite në volum. Ura e Arduino-s punon në shfletuesin e
+# Arkitektura: një kontejner, dy serverë — faqja publike (porta 3000) dhe paneli
+# i adminit (porta 3100, i hapur vetëm nga ky kompjuter: 127.0.0.1). SQLite në volum. Ura e Arduino-s punon në shfletuesin e
 # operatorit (Web Serial), kështu që kontejneri s'ka nevojë për qasje USB.
 
 name: parkimi
@@ -19,9 +19,15 @@ services:
     container_name: parkimi-backend
     restart: unless-stopped
     ports:
+      # Faqja publike e shoferëve
       - "${PORT:-3000}:3000"
+      # Paneli i adminit — server më vete, i arritshëm vetëm nga ky kompjuter
+      - "127.0.0.1:${ADMIN_PORT:-3100}:3100"
     environment:
       PORT: 3000
+      ADMIN_PORT: 3100
+      # Brenda kontejnerit duhet 0.0.0.0; kufizimi bëhet te "ports" më sipër
+      ADMIN_BIND: 0.0.0.0
       DB_PATH: /data/parking.db
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       # E detyrueshme — vendose në .env (nuk ka vlerë default me qëllim)
@@ -29,9 +35,13 @@ services:
       BRIDGE_API_KEY: ${BRIDGE_API_KEY:-}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      RESERVATION_RATE_CENTS: ${RESERVATION_RATE_CENTS:-100}
+      RESERVATION_OPEN_CENTS: ${RESERVATION_OPEN_CENTS:-300}
       OCC_THRESHOLD_CM: ${OCC_THRESHOLD_CM:-3}
       MAX_RANGE_CM: ${MAX_RANGE_CM:-10}
       SENSOR_OFFLINE_S: ${SENSOR_OFFLINE_S:-45}
+      # Trafiku i simuluar në Parking 2–4: bosh = i ndalur, numër = % e zënies
+      SIMULATE_TRAFFIC: ${SIMULATE_TRAFFIC:-}
     volumes:
       - parking_data:/data
 

@@ -116,6 +116,9 @@ module.exports = {
       get: {
         tags: ["Vendet"],
         summary: "Lista e vendeve (me filtrim dhe faqëzim)",
+        description:
+          "390 vende në 4 parkingje: A-P1…A-P6 (maketa me sensorë), B-P1…B-P120, C-P1…C-P72, D-P1…D-P192 " +
+          "(48 për kat). Numri i vendeve caktohet te frontend/shared/js/lots.js. Deri në 200 vende për faqe (limit).",
         parameters: [
           { name: "sector", in: "query", schema: { type: "string" } },
           { name: "status", in: "query", schema: { type: "string", enum: ["free", "occupied", "unknown"] } },
@@ -164,13 +167,20 @@ module.exports = {
       },
     },
     "/api/state": {
-      get: { tags: ["Vendet"], summary: "Fotografia e plotë e gjendjes (formati i frontend-it)", responses: { 200: { description: "Gjendja" } } },
+      get: {
+        tags: ["Vendet"],
+        summary: "Fotografia e plotë e gjendjes (formati i frontend-it)",
+        description:
+          "spots: gjendja e ÇDO vendi ({ status, cm, verified, due? }); res: rezervimet në fuqi; " +
+          "sessions: TË GJITHA qëndrimet aktive + 100 të fundit të mbyllura (më të rejat të parat).",
+        responses: { 200: { description: "{ spots: { \"A-P1\": {…}, … }, res: [...], sessions: [...] }" } },
+      },
     },
     "/api/events": {
       get: {
         tags: ["Ngjarjet"],
         summary: "Ngjarjet e hyrjes/daljes",
-        parameters: [{ name: "type", in: "query", schema: { type: "string", enum: ["entry", "exit"] } }, ...pageParams],
+        parameters: [{ name: "type", in: "query", schema: { type: "string", enum: ["entry", "exit", "denied", "full"] } }, ...pageParams],
         responses: { 200: { description: "Lista e faqëzuar", content: { "application/json": { schema: paginatedOf({ $ref: "#/components/schemas/GateEvent" }) } } } },
       },
       post: {
@@ -184,7 +194,11 @@ module.exports = {
               schema: {
                 type: "object",
                 required: ["type"],
-                properties: { type: { type: "string", enum: ["entry", "exit"] }, plate: { type: "string" } },
+                properties: {
+                  type: { type: "string", enum: ["entry", "exit", "denied", "full"], description: "denied = dalja u refuzua (vendi pa QR të skanuar); full = parkingu plot" },
+                  plate: { type: "string" },
+                  details: { type: "string", example: "A-P3", description: "Vendi që lidhet me ngjarjen" },
+                },
               },
             },
           },
@@ -193,10 +207,14 @@ module.exports = {
       },
     },
     "/api/barrier": {
-      get: { tags: ["Ngjarjet"], summary: "Gjendja aktuale e barrierës", responses: { 200: { description: "Gjendja" } } },
+      get: {
+        tags: ["Ngjarjet"],
+        summary: "Gjendja aktuale e barrierave (e përmbledhur + hyrja/dalja veç e veç)",
+        responses: { 200: { description: "{ status, updated_at, gates: { in, out } }" } },
+      },
       post: {
         tags: ["Ura"],
-        summary: "Përditëson gjendjen e barrierës (nga ura)",
+        summary: "Përditëson gjendjen e një barriere (gate: in = hyrja, out = dalja; pa gate = të dyja)",
         security: [{ apiKey: [] }],
         requestBody: {
           required: true,
@@ -205,7 +223,11 @@ module.exports = {
               schema: {
                 type: "object",
                 required: ["status"],
-                properties: { status: { type: "string", enum: ["open", "closed", "error"] }, reason: { type: "string" } },
+                properties: {
+                  status: { type: "string", enum: ["open", "closed", "error"] },
+                  gate: { type: "string", enum: ["in", "out"], description: "barriera e hyrjes ose e daljes" },
+                  reason: { type: "string" },
+                },
               },
             },
           },
@@ -266,16 +288,31 @@ module.exports = {
     "/api/qr/scan": {
       post: {
         tags: ["QR"],
-        summary: "Regjistron skanimin e QR-së (ku parkoi vetura)",
+        summary: "\"Parkova këtu\": regjistron skanimin e QR-kodit të një vendi",
+        description:
+          "Me token vizitori targa merret nga llogaria (plate vetëm kur vetura është tjetër). " +
+          "Vend me sensor (Parking 1): e VERIFIKON qëndrimin — barriera e daljes hapet vetëm për veturat e verifikuara; " +
+          "nëse sensori s'e ka parë ende veturën, skanimi mbetet 3 minuta në pritje (state: pending). " +
+          "Vend online (Parking 2–4): e zë vendin për këtë veturë. " +
+          "VEND I REZERVUAR: vetëm rezervuesi mund ta skanojë. Kushdo tjetër merr 409 me code \"spot_reserved\" " +
+          "dhe listën e vendeve të lira (free) — «vendi është i rezervuar, ndërro vendin e parkimit»; asgjë s'regjistrohet, " +
+          "vetura mbetet e paverifikuar dhe LCD-ja e maketës njoftohet. I njëjti 409 kthehet edhe pa targë, " +
+          "që njoftimi të dalë sapo hapet QR-ja.",
         requestBody: {
           required: true,
           content: {
             "application/json": {
-              schema: { type: "object", required: ["code", "plate"], properties: { code: { type: "string" }, plate: { type: "string" } } },
+              schema: { type: "object", required: ["code"], properties: { code: { type: "string", example: "A-P3" }, plate: { type: "string" } } },
             },
           },
         },
-        responses: { 201: { description: "U regjistrua" }, 404: errorResponse("Kodi nuk njihet") },
+        responses: {
+          201: { description: "{ ok, key, plate, sector, label, has_sensor, state: parked|pending, moved_from, reservation }" },
+          400: errorResponse("Mungon targa (pa llogari) ose targë e pavlefshme"),
+          402: errorResponse("Rezervimi im për këtë vend ka faturë të papaguar (code: \"unpaid\")"),
+          404: errorResponse("Kodi nuk njihet"),
+          409: errorResponse("Vendi është i zënë, ose i rezervuar nga dikush tjetër: { code: \"spot_reserved\", key, free: [...] }"),
+        },
       },
     },
     "/api/qr/find": {
@@ -289,32 +326,92 @@ module.exports = {
     "/api/login": {
       post: {
         tags: ["Vizitorët"],
-        summary: "Hyrja e vizitorit (emër + targë) → token",
+        summary: "Llogaria e vizitorit: telefon + targë (+ emër opsional) → token",
+        description:
+          "Telefon i ri → krijohet llogaria. Telefon ekzistues + e njëjta targë → kyçje. " +
+          "Telefon ekzistues me targë tjetër → 409 (targa ndryshohet me PUT /api/me).",
         requestBody: {
           required: true,
           content: {
             "application/json": {
-              schema: { type: "object", required: ["name", "plate"], properties: { name: { type: "string" }, plate: { type: "string" } } },
+              schema: {
+                type: "object", required: ["phone", "plate"],
+                properties: { phone: { type: "string", example: "044123456" }, plate: { type: "string", example: "01-234-AB" }, name: { type: "string" } },
+              },
             },
           },
         },
-        responses: { 201: { description: "Token-i i vizitorit" }, 400: errorResponse("Kërkesë e pavlefshme") },
+        responses: {
+          201: { description: "{ token, name, phone, plate, created }" },
+          400: errorResponse("Kërkesë e pavlefshme"),
+          409: errorResponse("Telefoni është regjistruar me targë tjetër"),
+        },
+      },
+    },
+    "/api/me": {
+      get: { tags: ["Vizitorët"], summary: "Llogaria ime (nga token-i i vizitorit)", responses: { 200: { description: "{ name, phone, plate }" }, 401: errorResponse("Pa token") } },
+      put: {
+        tags: ["Vizitorët"],
+        summary: "Ndrysho emrin, telefonin ose targën (veturë e re)",
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, phone: { type: "string" }, plate: { type: "string" } } } } } },
+        responses: { 200: { description: "Llogaria e përditësuar" }, 409: errorResponse("Telefoni i përket një llogarie tjetër") },
+      },
+    },
+    "/api/my/parking": {
+      get: {
+        tags: ["Vizitorët"],
+        summary: "Ku e kam veturën: qëndrimet e mia të hapura + skanimi në pritje",
+        description: "Me llogari (Bearer) ose pa regjistrim me ?plate=01-234-AB.",
+        parameters: [{ name: "plate", in: "query", schema: { type: "string" }, description: "targa e mysafirit (pa llogari)" }],
+        responses: { 200: { description: "{ data: [{ key, sector, label, has_sensor, plate, started_at, verified_at }], pending }" } },
+      },
+    },
+    "/api/my/parking/{key}/leave": {
+      post: {
+        tags: ["Vizitorët"],
+        summary: "Po largohem: liron vendin online (ose shkëput llogarinë nga vendi me sensor). Pa llogari: { plate } në trup",
+        parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: { description: "{ ok, key, freed }" }, 404: errorResponse("S'ke veturë në këtë vend") },
+      },
+    },
+    "/api/my/reservations": {
+      get: {
+        tags: ["Vizitorët"],
+        summary: "Rezervimet e mia (me llogari, ose pa regjistrim me ?plate=)",
+        parameters: [{ name: "plate", in: "query", schema: { type: "string" }, description: "targa e mysafirit (pa llogari)" }],
+        responses: { 200: { description: "{ data: [...] }" }, 400: errorResponse("Pa llogari dhe pa targë") },
       },
     },
     "/api/reserve": {
       post: {
         tags: ["Vizitorët"],
-        summary: "Rezervon një vend",
-        security: [{ bearer: [] }],
+        summary: "Rezervon një vend — pa regjistrim të detyrueshëm",
+        description:
+          "Me llogari (Bearer): të dhënat merren nga llogaria. Pa llogari: mjafton `plate` (telefoni/emri opsionalë). " +
+          "Jep `end` (orar daljeje) ose `open_ended: true`; `start` mungon = tani. Vlen për të 4 parkingjet, " +
+          "edhe për vendet me sensor të Parking 1 (rezervimi shfaqet në LCD-në e maketës). " +
+          "Përgjigjja kthen `token` (një herë) për faqen e rezervimit dhe për anulimin pa llogari.",
         requestBody: {
           required: true,
           content: {
             "application/json": {
-              schema: { type: "object", required: ["key", "end"], properties: { key: { type: "string" }, end: { type: "integer", description: "epoch ms" } } },
+              schema: {
+                type: "object",
+                required: ["key"],
+                properties: {
+                  key: { type: "string" },
+                  start: { type: "integer", description: "epoch ms (mungon = tani)" },
+                  end: { type: "integer", description: "epoch ms" },
+                  open_ended: { type: "boolean", description: "pa orar daljeje" },
+                  plate: { type: "string", description: "e detyrueshme pa llogari" },
+                  phone: { type: "string" },
+                  name: { type: "string" },
+                },
+              },
             },
           },
         },
-        responses: { 201: { description: "U rezervua" }, 401: errorResponse("Pa token"), 409: errorResponse("I zënë ose i rezervuar") },
+        responses: { 201: { description: "U rezervua" }, 400: errorResponse("Pa targë / orar i pavlefshëm"), 401: errorResponse("Token i pavlefshëm"), 409: errorResponse("I zënë ose i rezervuar") },
       },
     },
     "/api/reserve/{key}": {
@@ -324,6 +421,31 @@ module.exports = {
         security: [{ bearer: [] }],
         parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }],
         responses: { 200: { description: "U anulua" }, 403: errorResponse("Jo rezervimi juaj"), 404: errorResponse("Nuk ka rezervim") },
+      },
+    },
+    "/api/reservation/{token}/pay": {
+      post: {
+        tags: ["Vizitorët"],
+        summary: "Paguan online faturën e rezervimit (QR-ja e faturës)",
+        description:
+          "Pagesë demonstruese (simulim): nuk kërkohen dhe nuk ruhen të dhëna kartele. Idempotente. " +
+          "Pa pagesë rampa nuk hapet: check-in dhe «Parko këtu» kthejnë 402 te parkingjet online; te maketa " +
+          "fizike vetura mbetet e paverifikuar. Nëse vetura është tashmë në vend, pagesa e verifikon qëndrimin. " +
+          "`GET /api/reservation/{token}` kthen faturën te fusha `invoice` " +
+          "({ no, issued_at, amount_cents, currency, hours, paid, paid_at, method }).",
+        parameters: [{ name: "token", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          content: { "application/json": { schema: { type: "object", properties: { method: { type: "string", enum: ["card", "ebanking"], default: "card" } } } } },
+        },
+        responses: { 200: { description: "Rezervimi me faturën e paguar" }, 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi është anuluar ose ka skaduar") },
+      },
+    },
+    "/api/reservation/{token}/cancel": {
+      post: {
+        tags: ["Vizitorët"],
+        summary: "Anulon rezervimin me token-in e tij (edhe pa llogari)",
+        parameters: [{ name: "token", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: { description: "Rezervimi (status: cancelled)" }, 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi s'është më në pritje") },
       },
     },
     "/api/realtime": {
@@ -411,6 +533,76 @@ module.exports = {
         security: [{ bearer: [] }],
         parameters: pageParams,
         responses: { 200: { description: "Lista e faqëzuar" } },
+      },
+    },
+    "/api/admin/setup": {
+      get: { tags: ["Admin"], summary: "A duhet krijuar llogaria e parë e adminit? (vetëm nga kompjuteri i serverit)", responses: { 200: { description: "{ needed }" } } },
+      post: {
+        tags: ["Admin"], summary: "Hyrja e parë: cakton emrin dhe fjalëkalimin e adminit (vetëm lokalisht, vetëm një herë)",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["username", "password"], properties: { username: { type: "string" }, password: { type: "string", minLength: 8 } } } } } },
+        responses: { 201: { description: "{ token, role, username, expires_at }" }, 400: { description: "Emër ose fjalëkalim i pavlefshëm" }, 403: { description: "Jo nga kompjuteri i serverit" }, 409: { description: "Llogaria ekziston tashmë" } },
+      },
+    },
+    "/api/admin/network": {
+      get: { tags: ["Admin"], summary: "Adresat e serverit në rrjetin lokal (për QR-kodet e printuara)", responses: { 200: { description: "{ lan_urls, public_base_url }" } } },
+    },
+    "/api/admin/visitors": {
+      get: { tags: ["Admin"], summary: "Llogaritë e vizitorëve (emër, telefon, targë, ku janë parkuar)", responses: { 200: { description: "{ data: [...] }" } } },
+    },
+    "/api/admin/reservations": {
+      get: { tags: ["Admin"], summary: "Rezervimet në fuqi me kontaktin e rezervuesit dhe gjendjen e faturës", responses: { 200: { description: "{ data: [{ id, key, …, invoice_no, amount_cents, paid, pay_method }] }" } } },
+    },
+    "/api/admin/invoices": {
+      get: { tags: ["Admin"], summary: "Faturat e rezervimeve (100 të fundit) dhe totalet", security: [{ bearer: [] }], responses: { 200: { description: "{ data: [...], totals: { paid_cents, paid_count, due_cents, due_count, currency } }" } } },
+    },
+    "/api/admin/reservations/{id}/pay": {
+      post: {
+        tags: ["Admin"],
+        summary: "Shënon faturën e rezervimit të paguar kesh (te sporteli)",
+        security: [{ bearer: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: { 200: { description: "{ ok, id, key, paid, paid_at, method: \"cash\" }" }, 404: errorResponse("Rezervimi nuk u gjet"), 409: errorResponse("Rezervimi është anuluar ose ka skaduar") },
+      },
+    },
+    "/api/admin/simulator": {
+      get: {
+        tags: ["Admin"],
+        summary: "Gjendja e simulimit të trafikut (Parking 2–4)",
+        security: [{ bearer: [] }],
+        responses: {
+          200: { description: "{ running, target_pct, simulated, online: { total, occupied, free }, occupancy_pct }" },
+          401: errorResponse("Pa autorizim"),
+        },
+      },
+      post: {
+        tags: ["Admin"],
+        summary: "Nis / ndal simulimin e trafikut ose largon veturat e simuluara",
+        description:
+          "start: mbush parkingjet online deri te zënia e synuar dhe nis lëvizjen (veturat vijnë e ikin vetë çdo 5 s). " +
+          "stop: ndal lëvizjen, veturat e simuluara mbeten. clear: ndal dhe largon të gjitha veturat e simuluara. " +
+          "Nuk prek kurrë vendet me sensor (Parking 1), vendet me rezervim dhe veturat e shoferëve të vërtetë. " +
+          "Zgjedhja ruhet në databazë; pa të vlen variabla SIMULATE_TRAFFIC. Veprimi regjistrohet në audit log.",
+        security: [{ bearer: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["action"],
+                properties: {
+                  action: { type: "string", enum: ["start", "stop", "clear"] },
+                  target_pct: { type: "integer", minimum: 10, maximum: 95, example: 75, description: "Zënia e synuar në % (vetëm me start)" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "{ running, target_pct, simulated, online: { total, occupied, free }, occupancy_pct }" },
+          400: errorResponse("Veprim i panjohur ose target_pct jashtë 10–95"),
+          401: errorResponse("Pa autorizim"),
+        },
       },
     },
   },

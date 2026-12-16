@@ -12,8 +12,12 @@ test("vizitori kyçet dhe rezervon një vend të lirë", async () => {
   const token = await t.visitorLogin("Arta", "03-100-AA");
   const end = Date.now() + 3600_000;
 
-  const noAuth = await t.api("POST", "/api/reserve", { body: { key: "B-P1", end } });
-  assert.equal(noAuth.status, 401);
+  // Pa llogari dhe pa targë → 400 (targa është e vetmja gjë e detyrueshme);
+  // token i pavlefshëm → 401
+  const noPlate = await t.api("POST", "/api/reserve", { body: { key: "B-P1", end } });
+  assert.equal(noPlate.status, 400);
+  const badToken = await t.api("POST", "/api/reserve", { token: "vt_i-trilluar", body: { key: "B-P1", end } });
+  assert.equal(badToken.status, 401);
 
   const r = await t.api("POST", "/api/reserve", { token, body: { key: "B-P1", end } });
   assert.equal(r.status, 201);
@@ -23,7 +27,7 @@ test("vizitori kyçet dhe rezervon një vend të lirë", async () => {
   assert.equal(state.json.res[0].key, "B-P1");
 });
 
-test("rezervimi i një vendi të zënë refuzohet me 409; Sektori A me 403", async () => {
+test("rezervimi i një vendi të zënë refuzohet me 409; Sektori A (maketa) rezervohet", async () => {
   // Admini e zë manualisht një vend online (B) — rezervimi "tani" refuzohet
   const admin = await t.adminLogin();
   await t.api("POST", "/api/admin/spots/B-P9/status", { token: admin, body: { status: "occupied" } });
@@ -35,12 +39,14 @@ test("rezervimi i një vendi të zënë refuzohet me 409; Sektori A me 403", asy
   });
   assert.equal(r.status, 409);
 
-  // Sektori A (prototipi fizik) nuk rezervohet kurrë online
+  // Sektori A (maketa fizike) rezervohet si çdo vend tjetër
   const a = await t.api("POST", "/api/reserve", {
     token,
     body: { key: "A-P1", end: Date.now() + 3600_000 },
   });
-  assert.equal(a.status, 403);
+  assert.equal(a.status, 201);
+  assert.equal(a.json.has_sensor, true);
+  await t.api("DELETE", "/api/reserve/A-P1", { token });
 
   await t.api("POST", "/api/admin/spots/B-P9/status", { token: admin, body: { status: "free" } });
 });

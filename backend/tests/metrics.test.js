@@ -58,15 +58,16 @@ test("gabimet 5xx numërohen në parkimi_http_request_errors_total", async () =>
 
 test("metrikat e domenit: vende sipas sektorit/statusit, rezervime, sensorë, siguri", async () => {
   // Një rezervim real në sektorin B që gauge-i të ketë vlerë > 0
-  const vt = (await t.api("POST", "/api/login", { body: { name: "Metrika", plate: "MM111MM" } })).json.token;
+  const vt = (await t.api("POST", "/api/login", { body: { name: "Metrika", plate: "MM111MM", phone: "044111222" } })).json.token;
   await t.api("POST", "/api/reserve", { token: vt, body: { key: "B-P5", end: Date.now() + 3600_000 } });
   // Edhe një tentativë e dështuar (vend inekzistent → error counter)
   await t.api("POST", "/api/reserve", { token: vt, body: { key: "X-P1", end: Date.now() + 3600_000 } });
 
   const body = await (await fetch(t.base + "/metrics")).text();
   assert.match(body, /parkimi_spots_total\{sector="A"\} 6/);
-  assert.match(body, /parkimi_spots_total\{sector="B"\} 12/);
-  assert.match(body, /parkimi_spots_total\{sector="C"\} 20/);
+  assert.match(body, /parkimi_spots_total\{sector="B"\} 120\n/);
+  assert.match(body, /parkimi_spots_total\{sector="C"\} 72\n/);
+  assert.match(body, /parkimi_spots_total\{sector="D"\} 192\n/);
   assert.match(body, /parkimi_spot_status\{sector="B",status="free"\} \d+/);
   assert.match(body, /parkimi_reservations_active\{sector="B"\} [1-9]/);
   assert.match(body, /parkimi_reservation_requests_total\{outcome="ok"\} [1-9]/);

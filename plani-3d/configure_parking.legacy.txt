@@ -1,0 +1,38 @@
+<?php
+require_once __DIR__.'/config/database.php';
+header('Content-Type: text/html; charset=utf-8');
+// Hap këtë skript vetëm një herë. Nuk fshin asnjë vend ose rezervim ekzistues.
+$lots=$pdo->query('SELECT id,name FROM parking_lots WHERE is_active=1 ORDER BY id LIMIT 4')->fetchAll();
+if(count($lots)<4) exit('Duhet të ekzistojnë 4 parkingje aktive në parking_lots.');
+$targets=[8,40,24,16]; // parking 3: 24 jashtë; parking 4: 16 vende për kat
+$floorTargets=[1,1,1,4];
+$report=[];
+foreach($lots as $i=>$lot){
+  $lotId=(int)$lot['id'];
+  $q=$pdo->prepare('SELECT id,floor_number FROM parking_floors WHERE lot_id=? ORDER BY floor_number,id');
+  $q->execute([$lotId]);$floors=$q->fetchAll();
+  while(count($floors)<$floorTargets[$i]){
+    $n=count($floors);$num=$i===3?$n:0;
+    $name=$i===3?'Kati '.($n+1):($i===2?'Jashtë':'Kati 1');
+    $ins=$pdo->prepare('INSERT INTO parking_floors (lot_id,floor_number,floor_name) VALUES (?,?,?)');
+    $ins->execute([$lotId,$num,$name]);
+    $floors[]=['id'=>(int)$pdo->lastInsertId(),'floor_number'=>$num];
+  }
+  foreach(array_slice($floors,0,$floorTargets[$i]) as $floor){
+    $fid=(int)$floor['id'];
+    $q=$pdo->prepare('SELECT space_code FROM parking_spaces WHERE floor_id=?');$q->execute([$fid]);
+    $existing=$q->fetchAll(PDO::FETCH_COLUMN);
+    $need=$targets[$i]-count($existing);
+    $added=0;$counter=1;
+    while($added<$need){
+      $code=chr(65+$i).str_pad((string)$counter++,2,'0',STR_PAD_LEFT);
+      if(in_array($code,$existing,true))continue;
+      $col=$added%($i===0?4:8);$row=intdiv($added,($i===0?4:8));
+      $insert=$pdo->prepare('INSERT INTO parking_spaces (floor_id,space_code,status,qr_token,vehicle_model,vehicle_color,position_x,position_z) VALUES (?,?,?,?,?,?,?,?)');
+      $insert->execute([$fid,$code,'free',bin2hex(random_bytes(24)),null,null,($col-3.5)*4,$row*6.5]);
+      $existing[]=$code;$added++;
+    }
+    $report[]='Parking '.($i+1).' · Kati '.($floor['floor_number']).': '.count($existing).' vende ('.$added.' të reja)';
+  }
+}
+echo '<h2>Konfigurimi u krye</h2><pre>'.htmlspecialchars(implode("\n",$report)).'</pre><p>Nuk janë fshirë vende ekzistuese. Nëse ka pasur më shumë vende, ato mbeten në databazë.</p><a href="index.php">Hap dashboard-in</a>';
