@@ -29,6 +29,7 @@
     // Stafi e merr gjendjen me emra dhe targa (publiku i ka të maskuara)
     state: () => get("/api/state", { auth: "admin" }),
     spot: (key) => get(`/api/spots/${encodeURIComponent(key)}`, { auth: "admin" }),
+    gateEvents: (params = {}) => get(`/api/events?${new URLSearchParams(params)}`, { auth: "admin" }),
     adminAlerts: () => get("/api/admin/alerts", { auth: "admin" }),
     adminHealth: () => get("/api/admin/health", { auth: "admin" }),
     adminAnalytics: (days) => get(`/api/admin/analytics?days=${days}`, { auth: "admin" }),

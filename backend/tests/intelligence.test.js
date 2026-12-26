@@ -18,6 +18,8 @@ test("privatësia: publiku nuk sheh emra e targa, stafi po", async () => {
   const text = JSON.stringify(pub.json) + JSON.stringify((await t.api("GET", "/api/spots/C-P20")).json) + JSON.stringify((await t.api("GET", "/api/spots/C-P21")).json);
   for (const secret of ["01-234-AB", "02-555-CD", "Arta", "Krasniqi"]) assert.ok(!text.includes(secret), secret);
   assert.equal(pub.json.res.find((r) => r.key === "C-P20").plate, "01-•••-AB");
+  await t.api("POST", "/api/events", { apiKey: t.bridgeKey, body: { type: "entry", plate: "01-234-AB" } });
+  assert.equal((await t.api("GET", "/api/events")).json.data[0].plate, "01-•••-AB");
   const staff = await t.staffState();
   assert.equal(staff.json.res.find((r) => r.key === "C-P20").name, "Arta Krasniqi");
   const forged = await t.api("GET", "/api/state", { token: "i-rremë" });
