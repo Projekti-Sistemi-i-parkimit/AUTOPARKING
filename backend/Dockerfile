@@ -9,7 +9,7 @@
 FROM node:22-slim AS deps
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 # ---------- Faza 2: imazhi final ----------
 FROM node:22-slim
