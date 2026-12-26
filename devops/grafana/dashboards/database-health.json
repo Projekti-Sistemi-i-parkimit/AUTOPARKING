@@ -61,7 +61,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_db_up{job=\"parkimi-backend\"}",
+          "expr": "parkimi_db_up{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -143,7 +143,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_db_size_bytes{job=\"parkimi-backend\"}",
+          "expr": "parkimi_db_size_bytes{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -212,7 +212,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_parking_sessions_completed{job=\"parkimi-backend\"}",
+          "expr": "parkimi_parking_sessions_completed{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -281,7 +281,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_readings_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_readings_total{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -350,7 +350,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_db_up{job=\"parkimi-backend\"}",
+          "expr": "parkimi_db_up{job=\"parkimi-render\"}",
           "legendFormat": "db_up",
           "refId": "A"
         }
@@ -446,7 +446,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_db_size_bytes{job=\"parkimi-backend\"}",
+          "expr": "parkimi_db_size_bytes{job=\"parkimi-render\"}",
           "legendFormat": "bytes",
           "refId": "A"
         }
@@ -541,7 +541,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_parking_sessions_completed{job=\"parkimi-backend\"}",
+          "expr": "parkimi_parking_sessions_completed{job=\"parkimi-render\"}",
           "legendFormat": "qëndrime të përfunduara",
           "refId": "A"
         },
@@ -550,7 +550,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_qr_scans_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_qr_scans_total{job=\"parkimi-render\"}",
           "legendFormat": "skanime QR",
           "refId": "B"
         },
@@ -559,7 +559,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_gate_events_total{job=\"parkimi-backend\"})",
+          "expr": "sum(parkimi_gate_events_total{job=\"parkimi-render\"})",
           "legendFormat": "ngjarje porte",
           "refId": "C"
         }
