@@ -1,0 +1,669 @@
+/* ============================================================
+   AUTOPARKING 3D — pamja "ParkSmart"
+   Ngarkohet PAS styles.css: ndryshon temën (blu e errët neon), kornizën
+   (menyja anësore + shiriti i sipërm) dhe shton komponentët e rinj:
+   kartat e parkingjeve, pamjen 3D, faqen e QR-së dhe fletën për printim.
+   Komponentët bazë (karta, butona, tabela, forma…) mbeten te styles.css.
+   ============================================================ */
+
+/* ---------- Tema e çelët (duhet të jetë PARA së errëtës: :root i përputhet të dyjave) ---------- */
+:root, [data-theme="glass"] {
+  --primary: #1677e6;
+  --primary-soft: rgba(22,119,230,.1);
+  --side-bg: rgba(255,255,255,.82);
+  --glow: 0 0 0 1px rgba(22,119,230,.35), 0 8px 22px rgba(22,119,230,.14);
+  --mine: #1677e6;
+}
+
+/* ---------- Tema e errët: blu-marine me theks neon ---------- */
+[data-theme="dark"] {
+  --bg: #060d1a;
+  --bg-grad: radial-gradient(1100px 620px at 78% -12%, rgba(43,184,255,.13), transparent 62%),
+             radial-gradient(900px 560px at -8% 108%, rgba(32,220,154,.07), transparent 58%);
+  --card: rgba(15,27,48,.86);
+  --card-solid: #0f1b30;
+  --card2: rgba(255,255,255,.045);
+  --border: rgba(110,170,255,.16);
+  --text: #eaf2ff;
+  --muted: #8fa3c2;
+  --primary: #2bb8ff;
+  --primary-soft: rgba(43,184,255,.14);
+  --on-primary: #04121f;
+  --success: #20dc9a;
+  --success-soft: rgba(32,220,154,.14);
+  --warning: #ffbd4a;
+  --warning-soft: rgba(255,189,74,.15);
+  --danger: #ff5368;
+  --danger-soft: rgba(255,83,104,.14);
+  --offline: #7d8aa0;
+  --offline-soft: rgba(125,138,160,.2);
+  --shadow: 0 12px 34px rgba(0,0,0,.42);
+  --shadow-lg: 0 30px 80px rgba(0,0,0,.62);
+  --blur: saturate(140%) blur(12px);
+  --lot: #0b1626;
+  --lot-line: #5d7396;
+  --lot-accent: #2bb8ff;
+  --slot-free-bg: rgba(32,220,154,.1);
+  --slot-occ-bg: rgba(255,83,104,.09);
+  --side-bg: rgba(8,16,31,.94);
+  --glow: 0 0 0 1px rgba(43,184,255,.35), 0 8px 26px rgba(43,184,255,.18);
+  --mine: #2bb8ff;
+}
+
+/* ---------- Korniza ---------- */
+body { display: block; }
+.side {
+  position: fixed; inset: 0 auto 0 0; z-index: 50; width: 248px;
+  display: flex; flex-direction: column; gap: 18px;
+  padding: 20px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--side-bg);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+.main { margin-left: 248px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.view { width: 100%; max-width: 1560px; padding-top: 22px; }
+
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; }
+.brand-ring {
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 20px; color: var(--primary);
+  border: 3px solid var(--primary);
+  box-shadow: 0 0 18px var(--primary-soft), inset 0 0 12px var(--primary-soft);
+}
+.brand-text b { display: block; font-size: 1.06rem; font-weight: 800; letter-spacing: -.01em; }
+.brand-text small { color: var(--muted); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; }
+
+.side-menu { display: flex; flex-direction: column; gap: 4px; }
+.side-menu a, .side-menu button {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 11px 13px; border-radius: 12px; border: 1px solid transparent;
+  background: none; cursor: pointer; text-align: left;
+  font-size: .9rem; font-weight: 500; color: var(--muted);
+  transition: background .15s, color .15s, border-color .15s;
+}
+.side-menu svg { width: 19px; height: 19px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-menu a:hover, .side-menu button:hover { background: var(--primary-soft); color: var(--text); }
+.side-menu .on {
+  color: var(--primary); font-weight: 700;
+  background: linear-gradient(90deg, var(--primary-soft), transparent);
+  border-color: var(--border); box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.account-card {
+  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
+  padding: 11px 12px; border-radius: 14px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card2); color: var(--text);
+  transition: border-color .15s, box-shadow .15s;
+}
+.account-card:hover { border-color: var(--primary); box-shadow: var(--glow); }
+.avatar {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 800;
+  background: var(--primary); color: var(--on-primary);
+}
+.avatar.ghost { background: var(--primary-soft); color: var(--primary); }
+.acc-text { min-width: 0; }
+.acc-text b { display: block; font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-text small { color: var(--muted); font-size: .72rem; }
+.side-note { font-size: .68rem; color: var(--muted); padding: 0 6px; line-height: 1.6; }
+.side-note a { color: var(--primary); }
+.side-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(3,8,16,.6); }
+.side-scrim[hidden] { display: none; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 14px;
+  padding: 10px calc(22px + env(safe-area-inset-right, 0px)) 10px 22px;
+  background: var(--side-bg);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--border);
+  min-height: 62px;
+}
+.top-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-shrink: 0; }
+.lot-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.lot-tabs::-webkit-scrollbar { display: none; }
+.lot-tabs[hidden] { display: none; }
+.lot-tab {
+  flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 7px 16px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card2); color: var(--muted);
+  transition: border-color .15s, color .15s, box-shadow .15s;
+}
+.lot-tab b { font-size: .84rem; font-weight: 700; }
+.lot-tab small { font-size: .68rem; font-variant-numeric: tabular-nums; }
+.lot-tab:hover { color: var(--text); border-color: var(--primary); }
+.lot-tab.on { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); box-shadow: var(--glow); }
+.theme-btn { padding: 7px 11px; }
+
+/* ---------- Kartat e parkingjeve ---------- */
+.lot-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.lot-card {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px;
+  padding: 15px 16px; text-align: left; cursor: pointer; color: var(--text);
+  transition: transform .14s, border-color .15s, box-shadow .15s;
+}
+.lot-card:hover { transform: translateY(-2px); border-color: var(--primary); }
+.lot-card.on { border-color: var(--primary); box-shadow: var(--glow); }
+.lc-main { min-width: 0; }
+.lc-main b { display: block; font-size: .95rem; }
+.lc-main small { color: var(--muted); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.lc-num { font-size: 1.7rem; font-weight: 800; color: var(--success); line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.lc-num small { display: block; font-size: .64rem; font-weight: 500; color: var(--muted); margin-top: 3px; }
+.lc-bar { grid-column: 1 / -1; height: 5px; border-radius: 99px; background: var(--offline-soft); overflow: hidden; }
+.lc-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--success), var(--warning), var(--danger)); background-size: 300px 100%; transition: width .5s; }
+.lc-tag { grid-column: 1 / -1; font-size: .68rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.lc-tag.phys { color: var(--warning); }
+.lc-tag.online { color: var(--primary); }
+
+.lot-badge {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px;
+  display: grid; place-items: center; font-weight: 800; font-size: .86rem;
+  background: var(--primary-soft); color: var(--primary); border: 1px solid var(--border);
+}
+.lot-badge.k-physical { background: var(--warning-soft); color: var(--warning); }
+.lot-badge.k-outdoor { background: var(--success-soft); color: var(--success); }
+
+/* ---------- Paneli: harta + anësorja ---------- */
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 18px; align-items: start; }
+.board-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.viewer { overflow: hidden; display: flex; flex-direction: column; }
+.viewer-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.viewer-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.viewer-title b { display: block; font-size: .95rem; }
+.viewer-title small { color: var(--muted); font-size: .74rem; }
+.viewer-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card2); }
+.seg button { border: 0; background: none; padding: 7px 12px; font-size: .78rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--primary); color: var(--on-primary); }
+.tool {
+  min-width: 36px; height: 34px; padding: 0 10px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card2); color: var(--text); font-size: .86rem; font-weight: 600;
+}
+.tool:hover:not(:disabled) { border-color: var(--primary); }
+.tool.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.tool:disabled { opacity: .4; cursor: not-allowed; }
+
+.viewer-stage {
+  position: relative; overflow: hidden;
+  height: clamp(380px, 58vh, 640px);
+  background: #0d1728;
+}
+[data-theme="glass"] .viewer-stage { background: #dfe7f1; }
+.board.map .viewer-stage { height: clamp(400px, calc(100vh - 318px), 860px); }
+.v3d-canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.viewer-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #8fa3c2; font-size: .86rem; grid-auto-flow: column; gap: 10px; align-content: center; justify-content: center; }
+.viewer-legend {
+  display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap;
+  padding: 10px 16px; font-size: .74rem; color: var(--muted); border-top: 1px solid var(--border);
+}
+.viewer-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.viewer-legend i { width: 11px; height: 11px; border-radius: 3px; }
+.viewer-legend small { margin-left: auto; font-size: .7rem; opacity: .85; }
+/* Vetëm katrorët e legjendës — (pa "i" këto klasa ngjyrosnin edhe kartat e adminit) */
+.viewer-legend i.c-free { background: #12b877; } .viewer-legend i.c-occupied { background: #e5384f; } .viewer-legend i.c-reserved { background: #f2a71b; }
+.viewer-legend i.c-mine { background: #1f8fff; } .viewer-legend i.c-unknown { background: #6b7a90; }
+
+/* Planimetria 2D brenda pamjes */
+.viewer-stage .lot2d { margin: 0; height: 100%; overflow: auto; border-radius: 0; display: flex; flex-direction: column; justify-content: center; }
+.lot2d .slot { font: inherit; color: inherit; cursor: pointer; border-top: 0; border-bottom: 0; min-width: 46px; }
+.lot2d .slot.mine { background: rgba(43,184,255,.18); }
+.lot2d .slot.mine .slot-id { background: var(--mine); }
+.lot2d .slot.mine .slot-icon { color: var(--mine); }
+.lot2d .slot.sel { outline: 3px solid var(--primary); outline-offset: -3px; }
+.badge.mine { background: rgba(43,184,255,.16); color: var(--mine); }
+
+/* Modaliteti i vozitjes (elemente që i krijon scene3d.js) */
+.v3d-hud {
+  position: absolute; left: 12px; bottom: 12px; z-index: 3;
+  display: flex; flex-direction: column; gap: 5px; max-width: min(360px, calc(100% - 24px));
+  padding: 12px 14px; border-radius: 14px;
+  background: rgba(6,13,26,.82); color: #eaf2ff; border: 1px solid rgba(110,170,255,.28);
+  backdrop-filter: blur(8px); font-size: .76rem;
+}
+.v3d-hud[hidden], .v3d-phone[hidden], .v3d-pad[hidden] { display: none; }
+.v3d-hud b { font-size: .86rem; color: #2bb8ff; }
+.v3d-hud span { color: #9db1cf; }
+.v3d-hud-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.v3d-hud button, .v3d-phone button {
+  border: 1px solid rgba(110,170,255,.3); background: rgba(255,255,255,.06); color: #eaf2ff;
+  padding: 7px 11px; border-radius: 9px; font-size: .76rem; font-weight: 600; cursor: pointer; font-family: inherit;
+}
+.v3d-hud button[hidden] { display: none; }
+.v3d-hud button.go, .v3d-phone button.go { background: #20dc9a; border-color: #20dc9a; color: #04121f; }
+.v3d-hud button:disabled, .v3d-phone button:disabled { opacity: .4; cursor: not-allowed; }
+/* pajisjet me prekje: paneli lart (poshtë janë butonat e vozitjes) */
+.v3d-hud.touch { left: 8px; top: 8px; bottom: auto; max-width: calc(100% - 16px); padding: 9px 11px; }
+.v3d-hud.touch .v3d-keys { display: none; }
+
+/* "Telefoni" i shoferit: zgjedhja e vendit sipas katit dhe korsisë */
+.v3d-phone {
+  position: absolute; right: 14px; top: 14px; z-index: 4; width: 264px; max-height: calc(100% - 28px);
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 12px; border-radius: 26px;
+  background: #0a1424; color: #eaf2ff; border: 3px solid #25344f;
+  box-shadow: 0 20px 50px rgba(0,0,0,.6); font-size: .78rem;
+}
+.v3d-phone > * { flex-shrink: 0; }
+.v3d-phone-top { font-weight: 800; color: #2bb8ff; text-align: center; font-size: .74rem; letter-spacing: .04em; }
+.v3d-phone p { color: #9db1cf; text-align: center; }
+.v3d-phone p b { color: #eaf2ff; }
+.v3d-phone button.near { text-align: left; background: rgba(43,184,255,.14); border-color: rgba(43,184,255,.7); }
+.v3d-phone button.near.booked { background: rgba(255,189,74,.16); border-color: #ffbd4a; }
+.v3d-phone-tabs { display: flex; gap: 4px; }
+.v3d-phone-tabs button { flex: 1; padding: 6px 0; font-size: .7rem; }
+.v3d-phone-tabs button.on { background: #2bb8ff; border-color: #2bb8ff; color: #04121f; }
+.v3d-phone-list {
+  flex: 1 1 auto; min-height: 72px; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 6px; padding-right: 3px;
+}
+.v3d-phone-list > * { flex-shrink: 0; }
+.v3d-phone-list small { color: #7f93b3; font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 2px; }
+.v3d-phone-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.v3d-phone-grid button { padding: 6px 0; font-size: .64rem; border-radius: 6px; border-color: transparent; }
+.v3d-phone-grid button:disabled { opacity: .62; }
+.v3d-phone-grid button.free { background: rgba(32,220,154,.2); border-color: #20dc9a; }
+.v3d-phone-grid button.free.booked { background: rgba(255,189,74,.22); border-color: #ffbd4a; }
+.v3d-phone-grid button.occupied { background: rgba(255,83,104,.2); }
+.v3d-phone-grid button.reserved { background: rgba(255,189,74,.2); }
+.v3d-phone-grid button.mine { background: rgba(43,184,255,.28); }
+.v3d-phone-grid button.unknown { background: rgba(125,138,160,.16); }
+.v3d-phone-grid button.sel { background: #20dc9a; border-color: #fff; color: #04121f; }
+
+/* Butonat e vozitjes në ekran (vetëm pajisjet me prekje) */
+.v3d-pad {
+  position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3; padding: 0 12px;
+  display: flex; justify-content: space-between; pointer-events: none;
+}
+.v3d-pad > div { display: flex; gap: 10px; pointer-events: auto; }
+.v3d-pad button {
+  width: 60px; height: 60px; border-radius: 50%; cursor: pointer; font-size: 1.25rem; line-height: 1;
+  border: 1px solid rgba(110,170,255,.45); background: rgba(6,13,26,.72); color: #eaf2ff;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.v3d-pad button.on { background: #2bb8ff; border-color: #2bb8ff; color: #04121f; }
+
+/* ---------- Panelet anësore ---------- */
+.hint { font-size: .76rem; color: var(--muted); line-height: 1.5; }
+.sp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.sp-head h2 { font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
+.sp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.sp-actions .btn { flex: 1 1 auto; }
+.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.mini-stats span { padding: 10px 6px; border-radius: 12px; text-align: center; font-size: .68rem; color: var(--muted); background: var(--card2); border: 1px solid var(--border); }
+.mini-stats b { display: block; font-size: 1.3rem; line-height: 1.1; }
+.mini-stats .free b { color: var(--success); } .mini-stats .occupied b { color: var(--danger); } .mini-stats .reserved b { color: var(--warning); }
+.list-rows .row-item { gap: 10px; }
+.row-btns { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.chat { display: flex; flex-direction: column; gap: 7px; max-height: 210px; overflow-y: auto; margin-bottom: 10px; }
+.chat p { max-width: 92%; padding: 8px 11px; border-radius: 12px; font-size: .8rem; line-height: 1.45; }
+.chat .bot { background: var(--card2); border: 1px solid var(--border); align-self: flex-start; border-bottom-left-radius: 4px; }
+.chat .me { background: var(--primary); color: var(--on-primary); align-self: flex-end; border-bottom-right-radius: 4px; }
+.chat a { color: var(--primary); font-weight: 600; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  padding: 6px 11px; border-radius: 999px; font-size: .72rem; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card2); color: var(--muted);
+}
+.chip:hover, .chip.on { color: var(--primary); border-color: var(--primary); }
+.chat-form, .inline-form { display: flex; gap: 8px; }
+.chat-form { margin-top: 10px; }
+.chat-form input, .inline-form input {
+  flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--card2); color: var(--text);
+}
+.chat-form input:focus, .inline-form input:focus { border-color: var(--primary); outline: none; }
+
+/* ---------- Forma, faqja e QR-së ---------- */
+.plate-input { text-transform: uppercase; font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .06em; font-weight: 700; }
+.plate-input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; font-family: var(--font); }
+.btn-lg { padding: 14px 20px; font-size: .98rem; border-radius: 12px; }
+.narrow { max-width: 560px; margin: 16px auto; }
+.center { text-align: center; }
+.spot-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.spot-hero > div { flex: 1; min-width: 0; }
+.spot-hero h1 { font-size: clamp(2rem, 9vw, 2.8rem); font-weight: 800; line-height: 1.05; }
+.hello { font-size: .9rem; color: var(--muted); margin-bottom: 14px; }
+.hello b { color: var(--text); }
+.who { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card2); }
+.who > div { flex: 1; min-width: 0; }
+.who b { display: block; font-size: .9rem; }
+.who small { color: var(--muted); }
+.steps { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: .84rem; color: var(--muted); line-height: 1.45; }
+.steps li::marker { color: var(--primary); font-weight: 800; }
+.checkbox-row { margin-bottom: 12px; cursor: pointer; }
+.checkbox-row[hidden], .field[hidden] { display: none; }
+select optgroup { background: var(--card-solid); color: var(--muted); }
+select option { background: var(--card-solid); color: var(--text); }
+
+/* ---------- Fleta e QR-kodeve për printim (Admin → QR) ---------- */
+.qr-sheet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.qr-print-card {
+  background: #fff; color: #0b1626; border: 2px dashed #9aa7ba; border-radius: 14px;
+  padding: 16px 12px 12px; text-align: center; break-inside: avoid; page-break-inside: avoid;
+}
+.qr-print-card .qp-top { font-size: .68rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #1677e6; }
+.qr-print-card .qp-key { font-size: 2rem; font-weight: 900; line-height: 1.1; margin: 2px 0 8px; font-family: ui-monospace, Consolas, monospace; }
+.qr-print-card .qp-qr { width: min(100%, 190px); aspect-ratio: 1; margin: 0 auto; line-height: 0; }
+.qr-print-card .qp-qr svg { width: 100%; height: 100%; }
+.qr-print-card .qp-how { font-size: .74rem; font-weight: 700; margin-top: 8px; }
+.qr-print-card .qp-url { font-size: .56rem; color: #5c6b82; word-break: break-all; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; }
+.qr-url-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.qr-url-row input { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card2); color: var(--text); }
+
+/* Printimi: admin.js kopjon fletën te #printRoot (fëmijë i <body>) — gjithçka
+   tjetër fshihet, që 6 kodet të dalin saktësisht në një faqe A4. */
+#printRoot { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  html, body { background: #fff !important; min-height: 0 !important; height: auto !important; }
+  body > *:not(#printRoot) { display: none !important; }
+  #printRoot { display: block; }
+  #printRoot .qr-sheet { grid-template-columns: repeat(2, 1fr); gap: 5mm; }
+  #printRoot .qr-print-card {
+    height: 84mm; border-radius: 4mm; padding: 4mm;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  #printRoot .qp-qr { width: 46mm; }
+  #printRoot .qp-key { font-size: 22pt; margin: 0 0 2mm; }
+  #printRoot .qp-how { font-size: 9pt; }
+  #printRoot .qp-url { font-size: 6.5pt; }
+}
+
+/* ---------- Përshtatja me ekranin ---------- */
+@media (max-width: 1240px) {
+  .board { grid-template-columns: minmax(0, 1fr) 310px; }
+  .lot-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1020px) {
+  .board { grid-template-columns: 1fr; }
+  .board-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qr-sheet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .side { transform: translateX(-102%); transition: transform .22s ease; width: min(280px, 84vw); box-shadow: var(--shadow-lg); }
+  .side.open { transform: none; }
+  .main { margin-left: 0; }
+  .hamburger { display: flex; flex-shrink: 0; }
+  .topbar { padding-left: 10px; gap: 8px; }
+  .live-chip span:last-child { display: none; }
+  .live-chip { padding: 8px; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .viewer-stage, .board.map .viewer-stage { height: clamp(320px, 56vh, 520px); }
+  .viewer-legend small { margin-left: 0; flex-basis: 100%; }
+}
+@media (max-width: 640px) {
+  .board-side { grid-template-columns: 1fr; }
+  .lot-cards { gap: 10px; }
+  .lot-card { padding: 12px; gap: 4px 8px; }
+  .lot-card .lot-badge { display: none; }
+  .lot-card { grid-template-columns: 1fr auto; }
+  .lc-num { font-size: 1.35rem; }
+  .form-row { grid-template-columns: 1fr; }
+  .theme-switch { display: none; }
+  .v3d-phone { left: 8px; right: 8px; top: 8px; width: auto; max-height: calc(100% - 16px); border-radius: 18px; padding: 10px; }
+  .v3d-phone-grid { grid-template-columns: repeat(8, 1fr); }
+  .v3d-phone-grid button { padding: 9px 0; }
+  .view { padding-left: 12px; padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side, .lot-card, .lc-bar i { transition: none; }
+}
+
+
+/* ============================================================
+   Harta 2D (SVG — js/map2d.js)
+   ============================================================ */
+:root, [data-theme="glass"] {
+  --m2-bg: #e8eef6; --m2-ground: #cdd7e4; --m2-road: #9fadc0; --m2-line: #ffffff; --m2-text: #1b2a40; --m2-edge: #b4c0d0;
+}
+[data-theme="dark"] {
+  --m2-bg: #0a1220; --m2-ground: #152238; --m2-road: #243654; --m2-line: #9db3d6; --m2-text: #dfe9fb; --m2-edge: #2c3f60;
+}
+.viewer .viewer-stage.is2d { height: auto; min-height: 300px; overflow: hidden; background: var(--m2-bg); }
+/* Harta rrëshqet brenda kësaj kornize kur zmadhohet; gjerësinë ia vendos map2d.js */
+.m2-scroll {
+  display: flex; overflow: auto; padding: 12px; -webkit-overflow-scrolling: touch;
+  max-height: clamp(384px, calc(100vh - 306px), 844px);
+}
+.board.home .m2-scroll { max-height: clamp(364px, calc(62vh + 24px), 704px); }
+.map2d { display: block; flex: none; margin: auto; width: 100%; height: auto; font-family: var(--font, inherit); user-select: none; }
+.m2-tools { position: absolute; right: 10px; top: 10px; z-index: 2; display: flex; flex-direction: column; gap: 5px; }
+.m2-tools button {
+  width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--card-solid); color: var(--text);
+  font-size: 1rem; font-weight: 700; line-height: 1; box-shadow: var(--shadow);
+}
+.m2-tools button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.m2-tools button:disabled { opacity: .38; cursor: default; }
+.m2-ground { fill: var(--m2-ground); stroke: var(--m2-edge); stroke-width: 2.5; }
+.m2-road { fill: var(--m2-road); }
+.m2-dash { stroke: var(--m2-line); stroke-width: 1.6; stroke-dasharray: 9 9; opacity: .55; }
+.m2-arrow { fill: var(--m2-line); opacity: .8; }
+.m2-core { fill: var(--primary); opacity: .9; }
+.m2-core-t { fill: #fff; font-size: 6.4px; font-weight: 800; letter-spacing: .12em; text-anchor: middle; dominant-baseline: central; }
+.m2-level { fill: var(--m2-text); font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-anchor: end; dominant-baseline: central; opacity: .7; }
+/* Tabela e korsisë mbi rrugë dhe rampa e veturave mes kateve */
+.m2-lane-bg { fill: var(--m2-road); }
+.m2-lane-t { fill: var(--m2-line); font-size: 7.4px; font-weight: 800; letter-spacing: .12em; text-anchor: middle; dominant-baseline: central; opacity: .95; pointer-events: none; }
+.m2-ramp { stroke: var(--m2-edge); stroke-width: 2; }
+.m2-ramp-t { fill: var(--m2-text); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-anchor: middle; dominant-baseline: central; }
+.m2-ramp-s { fill: var(--m2-text); opacity: .75; font-size: 8px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+
+.m2-spot { cursor: pointer; outline: none; }
+.m2-spot .base { stroke: rgba(255,255,255,.7); stroke-width: 1.6; transition: fill .25s; }
+.m2-spot.free .base { fill: #12b877; }
+.m2-spot.occupied .base { fill: #e5384f; }
+.m2-spot.reserved .base { fill: #f2a71b; }
+.m2-spot.unknown .base { fill: #6b7a90; stroke-dasharray: 5 4; }
+.m2-spot.mine .base { fill: #1f8fff; }
+.m2-spot.noqr .base { stroke: #ffd84a; stroke-width: 2.4; stroke-dasharray: 6 4; }
+.m2-spot.held .base { stroke: #f2a71b; stroke-width: 3.4; stroke-dasharray: none; }
+.m2-spot.held .m2-word { fill: #ffe9b0; font-weight: 800; }
+.m2-spot:hover .base { filter: brightness(1.14); }
+.m2-spot:focus-visible .base { stroke: #fff; stroke-width: 3.4; }
+.m2-spot text { fill: #fff; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.m2-spot.reserved text { fill: #2a1c00; }
+.m2-id { font-size: 11.5px; font-weight: 800; letter-spacing: .02em; }
+.m2-word { font-size: 5.3px; font-weight: 700; opacity: .96; }
+.m2-mark { font-size: 20px; font-weight: 800; opacity: .5; }
+.m2-mark.p { opacity: .32; }
+.m2-star { font-size: 13px; }
+.m2-spot.mine .m2-star { fill: #ffe066; }
+.m2-car rect { fill: rgba(255,255,255,.93); }
+.m2-car .glass { fill: rgba(20,32,54,.72); }
+.m2-car .lamp { fill: #ffd84a; }
+.m2-spot .m2-ring { fill: none; stroke: var(--m2-text); stroke-width: 3; stroke-dasharray: 9 6; animation: m2-march 1.1s linear infinite; pointer-events: none; }
+@keyframes m2-march { to { stroke-dashoffset: -30; } }
+
+.m2-gate .bar { stroke: #e5384f; stroke-width: 5; stroke-linecap: round; }
+.m2-gate.open .bar { stroke: #12b877; }
+.m2-gate .post { fill: #f4c020; stroke: #7a5c00; stroke-width: 1.5; }
+.m2-gate-t { fill: var(--m2-text); font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-anchor: middle; dominant-baseline: central; }
+.m2-gate-t.start { text-anchor: start; }
+.m2-gate-t.out { fill: #e5384f; }
+.m2-gate-t.in { fill: #0fa56b; }
+[data-theme="dark"] .m2-gate-t.in { fill: #2be3a4; }
+[data-theme="dark"] .m2-gate-t.out { fill: #ff7384; }
+.m2-gate-s { fill: var(--m2-text); opacity: .7; font-size: 6.2px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.m2-gate-s.open { fill: #0fa56b; opacity: 1; }
+.m2-lcd .box { fill: #1747d6; stroke: #0b1a44; stroke-width: 2.5; }
+.m2-lcd text { fill: #eaf2ff; font-family: ui-monospace, Consolas, monospace; font-size: 10.2px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.m2-lcd .g { stroke: #eaf2ff; stroke-width: 1; }
+.m2-lcd .g.open { fill: none; }
+.m2-lcd .g.full { fill: #eaf2ff; }
+.m2-lcd-cap { fill: var(--m2-text); opacity: .6; font-size: 5.6px; font-weight: 700; text-anchor: end; letter-spacing: .08em; text-transform: uppercase; }
+
+.m2-route-bg { fill: none; stroke: rgba(4,18,40,.55); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.m2-route { fill: none; stroke: #29d3ff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12 9; animation: m2-flow .9s linear infinite; }
+@keyframes m2-flow { to { stroke-dashoffset: -21; } }
+.m2-route-start { fill: #fff; stroke: #29d3ff; stroke-width: 3; }
+.m2-pin { fill: #29d3ff; stroke: #fff; stroke-width: 2.5; }
+.m2-pin-pulse { fill: none; stroke: #29d3ff; stroke-width: 2.5; animation: m2-pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes m2-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .m2-route, .m2-pin-pulse, .m2-spot .m2-ring { animation: none; } }
+
+/* ============================================================
+   Njohja e shoferit me një prekje + dritaret e shpejta
+   ============================================================ */
+.who-card {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; margin-bottom: 14px;
+  border-radius: 14px; border: 1px solid var(--primary); background: var(--primary-soft);
+}
+.who-card .who-text { flex: 1; min-width: 150px; }
+.who-card .who-text b { display: block; font-size: .95rem; color: var(--text); }
+.who-card .who-text small { color: var(--muted); font-size: .76rem; }
+.plate-chip {
+  display: inline-flex; align-items: center; padding: 7px 12px; border-radius: 8px; white-space: nowrap;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace; font-weight: 800; letter-spacing: .08em; font-size: 1.02rem;
+  background: #fff; color: #10203a; border: 2px solid #10203a; box-shadow: inset 6px 0 0 #1d4fd8;
+  padding-left: 16px;
+}
+.plate-input.big { font-size: 1.25rem; padding: 14px; text-align: center; }
+details.more { margin: 0 0 14px; border: 1px dashed var(--border); border-radius: 12px; padding: 0 12px; }
+details.more > summary { cursor: pointer; padding: 11px 0; font-size: .84rem; font-weight: 600; color: var(--text); list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "＋"; color: var(--primary); font-weight: 800; }
+details.more[open] > summary::before { content: "－"; }
+details.more > summary b { color: var(--primary); }
+details.more[open] { border-style: solid; padding-bottom: 6px; }
+.done { text-align: center; padding: 6px 0 2px; }
+.done-ic {
+  width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 2rem; font-weight: 800; color: #fff; background: #12b877; box-shadow: 0 0 0 8px rgba(18,184,119,.18);
+}
+.done h3 { font-size: 1.2rem; margin-bottom: 6px; }
+.done p { color: var(--muted); font-size: .9rem; margin-bottom: 6px; }
+.done .sp-actions { justify-content: center; }
+.quick-plate { display: flex; gap: 8px; margin-top: 10px; }
+.quick-plate input { flex: 1; min-width: 0; }
+.gate-pair { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-btns { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Paneli i adminit: gjendja reale sipas parkingut */
+.lot-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.lot-table th, .lot-table td { padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--border); }
+.lot-table th { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.lot-table th:first-child, .lot-table td:first-child { text-align: left; }
+.lot-table tr:last-child td { border-bottom: 0; }
+.lot-table .num { display: inline-block; min-width: 38px; padding: 4px 10px; border-radius: 999px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
+.lot-table .num.free { background: #0e9f67; }
+.lot-table .num.occupied { background: #d92f47; }
+.lot-table .num.reserved { background: #c98300; }
+.lot-table .num.unknown { background: #5f6d82; }
+.lot-table .num.zero { background: transparent; color: var(--muted); font-weight: 600; }
+.lot-table .lt-bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; display: flex; min-width: 90px; }
+.lot-table .lt-bar i { display: block; height: 100%; }
+.lot-table .lt-bar .o { background: #d92f47; } .lot-table .lt-bar .r { background: #c98300; } .lot-table .lt-bar .f { background: #0e9f67; }
+.table-scroll { overflow-x: auto; }
+
+/* Telefon: e gjithë harta 2D futet në gjerësinë e ekranit (asnjë vend i prerë);
+   etiketat zmadhohen pak që të mbeten të lexueshme. */
+@media (max-width: 640px) {
+  .viewer .viewer-stage.is2d { min-height: 220px; }
+  .m2-scroll, .board.home .m2-scroll { padding: 6px; max-height: none; }
+  .m2-scroll.zoomed, .board.home .m2-scroll.zoomed { max-height: 74vh; }
+  .map2d .m2-id { font-size: 13.5px; }
+  .map2d .m2-word { font-size: 6px; }
+  .map2d .m2-gate-t { font-size: 12.5px; }
+  .map2d .m2-gate-s { font-size: 7.5px; }
+}
+
+/* ---------- Fatura dhe pagesa e rezervimit ---------- */
+.price-line {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 14px; margin: 12px 0; border-radius: 12px;
+  border: 1px dashed var(--border); background: var(--primary-soft);
+}
+.price-line span { font-size: .86rem; font-weight: 600; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.price-line small { font-size: .72rem; font-weight: 500; color: var(--muted); }
+.price-line b { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.price-line.big { border-style: solid; }
+.price-line.big b { font-size: 1.6rem; }
+.hint.due { color: var(--danger); font-weight: 600; }
+.kicker {
+  display: inline-block; margin-bottom: 8px; padding: 3px 10px; border-radius: 999px;
+  font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  background: var(--primary-soft); color: var(--primary);
+}
+.invoice-mini {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left;
+  margin: 14px 0 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+}
+.invoice-mini small { display: block; font-size: .72rem; color: var(--muted); }
+.invoice-mini b { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.qr-inline { display: flex; align-items: center; gap: 14px; text-align: left; margin-top: 12px; }
+.qr-inline .qr-box { width: 104px; height: 104px; padding: 8px; flex: none; }
+.qr-inline small { font-size: .76rem; color: var(--muted); line-height: 1.45; }
+.pay-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.pay-opt {
+  display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px;
+  border: 1.5px solid var(--border); cursor: pointer; text-align: left;
+}
+.pay-opt:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.pay-opt input { accent-color: var(--primary); width: 18px; height: 18px; flex: none; }
+.pay-opt span { display: flex; flex-direction: column; gap: 2px; }
+.pay-opt b { font-size: .88rem; }
+.pay-opt small { font-size: .72rem; color: var(--muted); }
+.inv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.inv-head small { font-size: .72rem; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.inv-head h2 { font-size: 1.35rem; margin-top: 2px; }
+.inv-card { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.inv-card .qr-box { margin-bottom: 4px; }
+.inv-card b.mono { margin-top: 0; }
+.inv-card .btn { width: 100%; }
+.inv-amount { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.inv-amount b { margin: 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.stat-card .s-value small { font-size: .9rem; font-weight: 600; color: var(--muted); }
+@media (max-width: 420px) { .pay-methods { grid-template-columns: 1fr; } }
+@media print {
+  #printRoot .invoice { max-width: 150mm; margin: 12mm auto; padding: 8mm; border: 1px solid #999; border-radius: 4mm; color: #000; font-size: 11pt; }
+  #printRoot .invoice .row-item { display: flex; justify-content: space-between; gap: 8mm; padding: 2.2mm 0; border-bottom: 1px solid #ddd; }
+  #printRoot .invoice .inv-head { display: flex; justify-content: space-between; margin-bottom: 5mm; }
+  #printRoot .invoice .price-line { display: flex; justify-content: space-between; margin-top: 6mm; padding: 3mm 0; border: 0; border-top: 2px solid #000; background: none; font-size: 14pt; }
+  #printRoot .invoice .badge { border: 1px solid #000; padding: 1mm 3mm; border-radius: 3mm; background: none; color: #000; }
+}
+.inv-card .inv-amount { flex-direction: column; gap: 4px; }
+.inv-card .inv-amount b { display: block; white-space: nowrap; }
+
+/* ============================================================
+   Faqja e QR-së së vendit: «vendi është i rezervuar — ndërro vendin»
+   (maketa fizike: dikush parkoi te një vend i rezervuar dhe e skanoi QR-në)
+   ============================================================ */
+.spot-landing.is-reserved { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning), var(--shadow); }
+.notice-reserved {
+  display: flex; gap: 14px; align-items: center; padding: 16px; margin-bottom: 16px;
+  border-radius: 14px; border: 2px solid var(--warning); background: var(--warning-soft);
+  animation: nr-in .35s ease-out;
+}
+.notice-reserved .nr-mark {
+  flex: none; width: 58px; height: 58px; border-radius: 14px; display: grid; place-items: center;
+  font-size: 2rem; font-weight: 800; line-height: 1; background: var(--warning); color: #1a1200;
+}
+.notice-reserved h2 { font-size: 1.22rem; font-weight: 800; line-height: 1.2; margin-bottom: 4px; }
+.notice-reserved p { font-size: .88rem; line-height: 1.45; color: var(--text); }
+@keyframes nr-in { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+.nr-title { font-size: .92rem; margin: 4px 0 10px; }
+.free-spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.free-spot {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid var(--success); background: var(--success-soft);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform .15s, box-shadow .15s;
+}
+.free-spot b { font-size: 1.05rem; color: var(--success); }
+.free-spot small { font-size: .68rem; color: var(--muted); }
+.free-spot:hover, .free-spot:focus-visible { transform: translateY(-1px); box-shadow: var(--shadow); outline: none; }
+.link-btn {
+  display: block; width: 100%; margin-top: 14px; padding: 8px; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: .8rem; text-align: center; text-decoration: underline;
+}
+.link-btn:hover { color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .notice-reserved { animation: none; } }

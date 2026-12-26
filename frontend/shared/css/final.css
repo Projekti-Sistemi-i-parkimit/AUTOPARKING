@@ -1,0 +1,98 @@
+﻿[data-theme=dark] {
+ --bg:#080f1b; --card:#111d30; --side-bg:#0c1525; --primary:#5bbaff;
+ --bg-grad:linear-gradient(155deg,#0d1a2e,transparent 55%);
+ --shadow:0 6px 20px #030c191f; --border:#829ec529;
+}
+body {font-family:"Segoe UI",Arial,sans-serif}
+.brand-ring {border:0;border-radius:14px;background:linear-gradient(140deg,#52e3ff,#2463f7);color:white;font-size:27px;font-weight:900;box-shadow:0 4px 20px #217bff44}
+.side-menu a {padding-block:14px;font-weight:600}
+.welcome {background:linear-gradient(90deg,#071630 0%,#071630de 25%,#07163000 75%),url(../assets/home-hero.jpg) center 54%/cover;
+ border:1px solid #719cce44; border-radius:22px;padding:clamp(24px,3vw,50px);color:white}
+.eyebrow,.lot-heading span {font-size:12px;font-weight:650;letter-spacing:.09em;text-transform:uppercase}
+.eyebrow {display:flex;align-items:center;gap:10px;color:#ccedff}
+.eyebrow:before {content:"";width:8px;height:8px;border-radius:50%;background:#63e1ff;box-shadow:0 0 12px #54d7ff}
+.welcome h1 {font-size:clamp(32px,3.65vw,64px);line-height:1.1;letter-spacing:-.048em;margin:13px 0 26px;color:white}
+.quick,.lot-heading {display:flex;align-items:center;gap:12px}
+.quick a,.quick button.btn {display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffffff50;background:#112945aa;color:white;font-size:14px;font-weight:650;padding:0 18px;height:44px;border-radius:12px;text-decoration:none}
+.quick button.btn {background:#47caff;color:#04182c;border:0;gap:12px}
+.quick button span {font-size:21px}
+.quick button:disabled {opacity:.6}
+.quick a:hover,.quick button:enabled:hover {filter:brightness(1.14)}
+.lot-heading {justify-content:space-between;margin:24px 0 14px}
+.lot-heading h2 {font-size:21px;margin:0;letter-spacing:-.03em}
+.lot-heading span {color:var(--muted);font-size:10px}
+.lot-cards .lot-card {position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 4px;padding:0 14px 15px;overflow:hidden;border-radius:17px}
+.lot-photo {grid-column:1/-1;width:calc(100% + 28px);max-width:none;margin:0 -14px;height:clamp(92px,8.6vw,152px);object-fit:cover}
+.lot-card.on:after {content:"✓";position:absolute;right:10px;top:10px;border:2px solid white;background:#0075ed;color:white;border-radius:50%;display:grid;place-items:center;width:25px;height:25px;font-weight:bold}
+.lot-card.on {box-shadow:0 0 0 1px var(--primary),0 5px 22px #3685ff26}
+.lc-tag,.lc-bar {display:none}
+.lc-main small {margin-top:4px}
+.lc-num {font-size:23px}
+#viewer {scroll-margin-top:88px}
+@media(max-width:680px){
+ .welcome {padding:48px 16px 19px;background-image:linear-gradient(0deg,#05122dfc,#05122d55),url(../assets/home-hero.jpg)}
+ .welcome h1 {margin:10px 0 20px;font-size:30px}
+ .quick {gap:7px}
+ .quick a,.quick button.btn {font-size:12px;padding:0 10px;gap:4px}
+ .lot-heading {margin:19px 0 11px}
+ .lot-heading span {letter-spacing:0;font-size:9px}
+ .lot-cards .lot-card {padding:0 9px 11px;gap:9px 2px}
+ .lot-photo {height:80px}
+ .lc-main b {font-size:13px}
+ .lc-main small,.lc-num small {font-size:10px}
+ .lc-num {font-size:19px}
+}
+@media(max-width:600px){
+ .lot-tabs:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:1}
+ .lot-tabs .lot-tab {padding:7px 0;align-items:center;border-radius:9px}
+ .lot-tabs .lot-tab b {font-size:0}
+ .lot-tabs .lot-tab b:after {content:attr(data-short);font-size:13px}
+ .lot-tabs .lot-tab small {font-size:9px;white-space:nowrap}
+}
+
+/* Ballina: fotoja e hyrjes e plotë (3:1), me ndërtesën dhe logon të paprera */
+@media(min-width:681px){
+ .welcome {box-sizing:border-box;width:100%;aspect-ratio:3/1;min-height:300px;padding:clamp(28px,4vw,64px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;background-image:linear-gradient(90deg,#071630d9 0%,#07163099 30%,#07163000 55%),url(../assets/home-hero.jpg);background-position:85% 50%}
+ .welcome h1 {font-size:clamp(36px,4.4vw,68px);line-height:1.05;margin-block:14px 26px}
+}
+@media(max-width:680px){
+ .welcome {box-sizing:border-box;min-height:400px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background-color:#05122d;background-image:linear-gradient(0deg,#05122d 34%,#05122d00 62%),url(../assets/home-hero.jpg);background-repeat:no-repeat;background-size:auto,auto 290px;background-position:0 0,76% 0}
+}
+
+/* Ballina: teksti i banerit */
+.welcome {background-origin:border-box;background-repeat:no-repeat}
+.welcome .eyebrow {letter-spacing:0;text-transform:none;font-size:15px;font-weight:600;color:#d3e4f8}
+.welcome h1 {font-weight:700;letter-spacing:-.032em;text-wrap:balance}
+.welcome-sub {margin:0 0 28px;max-width:40ch;font-size:clamp(15px,1.15vw,18px);line-height:1.5;color:#c6d6ea}
+.welcome .quick a,.welcome .quick button.btn {height:50px;padding:0 24px;font-size:15px;border-radius:12px}
+.welcome .quick a {background:#0b1d38b3;border-color:#ffffff3d}
+.welcome .quick a:focus-visible,.welcome .quick button:focus-visible {outline:2px solid #fff;outline-offset:3px}
+.welcome-live {display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:9px 9px;width:min(300px,100%);margin-top:clamp(20px,2.4vw,36px);font-size:14px;color:#c6d6ea}
+.welcome-live b {font-size:24px;line-height:1;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+.welcome-live i {grid-column:1/-1;height:4px;border-radius:4px;background:#ffffff2e;overflow:hidden}
+.welcome-live u {display:block;height:100%;border-radius:4px;background:#20dc9a;transition:width .5s}
+@media(min-width:681px){
+ .welcome {min-height:380px;background-image:linear-gradient(90deg,#061229f2 0%,#061229cc 30%,#06122900 60%),url(../assets/home-hero.jpg)}
+ .welcome h1 {font-size:clamp(36px,3.9vw,62px);margin-block:14px 14px}
+}
+@media(max-width:680px){
+ .welcome {min-height:490px;padding-bottom:22px;background-image:linear-gradient(0deg,#05122d 44%,#05122d00 66%),url(../assets/home-hero.jpg)}
+ .welcome .eyebrow {font-size:13px}
+ .welcome h1 {font-size:32px;margin:9px 0 8px}
+ .welcome-sub {margin-bottom:18px}
+ .welcome .quick {width:100%}
+ .welcome .quick a,.welcome .quick button.btn {height:48px;padding:0 13px;font-size:14px}
+ .welcome .quick button.btn {flex:1}
+ .welcome-live {width:100%;margin-top:18px}
+}
+@media(prefers-reduced-motion:reduce){.welcome-live u {transition:none}}
+@media(min-width:681px) and (max-width:1180px){
+ .welcome {background-image:linear-gradient(90deg,#061229f7 0%,#061229eb 48%,#06122940 82%),url(../assets/home-hero.jpg);background-position:70% 50%}
+}
+@media(max-width:680px){.welcome {min-height:515px}}
+@media(max-width:360px){.welcome {min-height:530px} .welcome .quick button span {display:none} .welcome .quick a,.welcome .quick button.btn {padding:0 9px;font-size:13px;white-space:nowrap}}
+
+/* Gjuha SQ | EN: në krye; në telefon te menyja */
+.lang-switch .theme-btn {font-weight:700}
+.lang-switch.in-menu {display:none}
+@media(max-width:640px){.lang-switch.in-menu {display:flex} .lang-switch.in-menu .theme-btn {flex:1;min-height:44px;font-size:14px}}
