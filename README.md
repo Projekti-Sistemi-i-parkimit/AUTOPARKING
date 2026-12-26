@@ -1,105 +1,103 @@
 <div align="center">
 
-# 🅿️ AutoParking — Sistem Inteligjent për Monitorimin dhe Menaxhimin e Parkimit
+# AutoParking · ParkSmart 3D
 
-**Prototip IoT + Web për zbulimin e vendeve të lira, orientimin e shoferëve dhe gjetjen e veturës së parkuar.**
+**Sistem inteligjent parkimi: sensorë realë, hartë 3D live, rezervime dhe qendër kontrolli.**
 
+![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=nodedotjs&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-databaza-003B57?logo=sqlite&logoColor=white)
+![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs&logoColor=white)
 ![Arduino](https://img.shields.io/badge/Arduino-Uno%20R3-00979D?logo=arduino&logoColor=white)
-![C++](https://img.shields.io/badge/C%2FC%2B%2B-firmware-00599C?logo=cplusplus&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-backend-339933?logo=nodedotjs&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-database-003B57?logo=sqlite&logoColor=white)
-![HTML5](https://img.shields.io/badge/Frontend-HTML%2FCSS%2FJS-E34F26?logo=html5&logoColor=white)
-![Status](https://img.shields.io/badge/statusi-në%20zhvillim-yellow)
-![License](https://img.shields.io/badge/licenca-MIT-blue)
+![Testet](https://img.shields.io/badge/teste-142-46cf92)
 
 *Modulet STC dhe SEW • Viti akademik 2026–2027 • Mentore: Prof. Ass. Dr. Aferdita Ibrahimi*
 
+[Shqip](#-nisja-e-shpejtë) · [English](#-english)
+
 </div>
 
-<!-- Shto këtu një screenshot ose GIF të dashboard-it dhe një foto të modelit fizik -->
-<!-- ![Demo](docs/images/demo.gif) -->
+![Ballina](docs/images/ballina.jpg)
 
----
+| Harta 3D | Demonstrimi |
+|---|---|
+| ![Harta 3D](docs/images/harta-3d.jpg) | ![Demonstrimi](docs/images/demo.jpg) |
+| **Qendra e kontrollit** | **Telefoni** |
+| ![Admini](docs/images/admin.jpg) | <img src="docs/images/telefon.jpg" alt="Telefoni" width="230"> |
 
-## 📑 Përmbajtja
+## ⚡ Nisja e shpejtë
 
-- [Përmbledhje](#-përmbledhje)
-- [Funksionalitetet](#-funksionalitetet)
-- [Arkitektura](#-arkitektura)
-- [Pajisjet](#-pajisjet-hardware)
-- [Skema e pinave](#-skema-e-pinave)
-- [Logjika e zbulimit](#-logjika-e-zbulimit-të-zënies)
-- [Struktura e repo-s](#-struktura-e-repo-s)
-- [Instalimi dhe nisja](#-instalimi-dhe-nisja)
-- [QR Code](#-qr-code--gjeje-veturën-time)
-- [Testimi](#-testimi)
-- [Plani i realizimit](#-plani-i-realizimit)
-- [Ekipi](#-ekipi)
-- [Kufizimet dhe zhvillimet e ardhshme](#-kufizimet-dhe-zhvillimet-e-ardhshme)
-- [Licenca](#-licenca)
+Duhen [Git](https://git-scm.com) dhe [Node.js 22 ose më i ri](https://nodejs.org).
 
----
+```bash
+git clone -b isra/final-parksmart --single-branch https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
+cd AUTOPARKING
+```
+
+- **Windows:** dopio-klik mbi `start_app.bat`. Herën e parë instalon varësitë dhe hap `.env` në Notepad; ruaje dhe mbylle.
+- **Linux / macOS:** `cp .env.example .env`, pastaj `cd backend && npm ci && npm start`.
+
+| | Adresa |
+|---|---|
+| Faqja e shoferëve | http://localhost:3000 |
+| Demonstrimi | http://localhost:3000/#/demo |
+| Paneli i adminit (herën e parë krijon vetë llogarinë) | http://localhost:3100 |
+
+Databaza me 390 vendet krijohet vetë në nisjen e parë. Parkingjet 2–4 mbushen me vetura kur ndez
+**Simulimin e trafikut** te *Vendet e parkimit*. Hapat e plotë, Docker dhe Render: [Instalimi dhe nisja](#-instalimi-dhe-nisja).
 
 ## 📖 Përmbledhje
 
-**AutoParking 3D** është një sistem i plotë parkimi me **katër parkingje** në një webfaqe të vetme:
-
 | Parkingu | Lloji | Vende | Si funksionon |
 |---|---|:---:|---|
-| **Parking 1** | Maketa **fizike** me Arduino | 6 | Sensorët HC-SR04 lexojnë vendet live; LCD + 2 barriera (hyrje/dalje); QR-kode të printuara; rezervimet shfaqen në LCD me «R» |
-| **Parking 2** | Garazh i mbyllur (virtual) | 120 | 4 korsi × 30 vende. Rezervime dhe parkim online; QR-ja = fatura dhe pagesa e rezervimit |
-| **Parking 3** | Parking i jashtëm (virtual) | 72 | 3 korsi × 24 vende. Rezervime dhe parkim online; QR-ja = fatura dhe pagesa e rezervimit |
-| **Parking 4** | Ndërtesë me 4 kate (virtuale) | 192 | 48 vende për kat (2 korsi), katet lidhen me rampë. Rezervime dhe parkim online |
+| **Parking 1** | Maketa **fizike** me Arduino | 6 | 8 sensorë HC-SR04, LCD, dy barriera, QR-kode te vendet |
+| **Parking 2** | Garazh i mbyllur (virtual) | 120 | Rezervime dhe parkim online |
+| **Parking 3** | Parking i jashtëm (virtual) | 72 | Rezervime dhe parkim online |
+| **Parking 4** | Ndërtesë me 4 kate (virtuale) | 192 | 48 vende për kat, katet lidhen me rampë |
 
-Gjithsej **390 vende**. Parkingjet virtuale janë të mëdha me qëllim: sistemi simulon një parking të vërtetë, ku
-gjetja e një vendi të lirë nuk është e lehtë — pikërisht për këtë shërben aplikacioni. Numri i vendeve të çdo
-parkingu caktohet në një skedar të vetëm, [`frontend/shared/js/lots.js`](frontend/shared/js/lots.js) (kolonat,
-korsitë, katet); serveri i shton vetë vendet që mungojnë në databazë kur niset.
-
-**Online:** <https://autoparking.onrender.com> — hapet nga telefoni dhe kompjuteri (edhe ura me Arduino-n
-punon nga kjo adresë, në Chrome/Edge).
-
-Të katër parkingjet shfaqen në **hartë 3D** (three.js) ose **hartë 2D** (planimetri SVG) me gjendje në kohë
-reale, dhe për secilin vend funksionon e njëjta rrjedhë: *skano QR-kodin → ruaje vendin → «Gjej veturën» të çon
-me rrugë të vizatuar deri te vetura*. **Regjistrimi nuk është i detyrueshëm** — mjafton targa e veturës.
+Gjithsej **390 vende**. Numri i tyre caktohet në një skedar të vetëm,
+[`frontend/shared/js/lots.js`](frontend/shared/js/lots.js); serveri i shton vetë vendet e reja në databazë.
 
 ## ✨ Funksionalitetet
 
-**Webfaqja (dizajni ParkSmart — temë e errët neon + temë e çelët)**
-- 🗺️ Harta 3D e çdo parkingu — **njësoj në të katër parkingjet**: vendet me ngjyra live, veturat, tabelat e
-  korsive («KORSIA 2 · P31–P60»), barriera, LCD-ja e maketës, katet dhe rampa e Parking 4. Kamera e kornizon
-  vetë parkingun në çdo ekran (kompjuter dhe telefon), dhe skena përshtat cilësinë sipas pajisjes
-- 🧩 Harta 2D: çdo vend i plotë dhe i lexueshëm në çdo ekran — **e gjelbër = i lirë, e kuqe = i zënë**,
-  portokalli = i rezervuar, blu = vetura ime; rrugët me shigjeta, HYRJA/DALJA me barrierat dhe LCD-ja e maketës
-- 🧭 «Gjej veturën»: rruga nga hyrja deri te vendi (në 3D dhe në 2D) + udhëzime me fjalë
-  («Ec drejt, kalo 2 korsi dhe te Korsia 3 kthehu djathtas · Vendi B-P70 është i 10-ti në anën e majtë»)
-- 🚗 Modaliteti «Vozit» në të 4 parkingjet: vozit me W A S D (në telefon me butonat në ekran) nga hyrja,
-  zgjidh vendin në «telefon» dhe ndiq shigjetat deri aty — në Parking 4 edhe nëpër rampë deri te kati i vendit.
-  Në fund «Parko këtu» (te maketa: «Skano QR-në e vendit»)
-- 👤 **Pa regjistrim të detyrueshëm**: mjafton targa — pajisja e mban mend dhe herën tjetër pyet vetëm
-  «A je me të njëjtën veturë?». Telefoni dhe emri janë opsionalë (me telefon njihesh edhe në pajisje të tjera);
-  targa ndryshohet me «Veturë tjetër»
-- 🕒 Rezervim **me një prekje** në të 4 parkingjet (edhe te maketa fizike): kliko vendin → «Po, rezervo».
-  Orari është opsional (parazgjedhja: tani, pa orar daljeje); QR-kod i rezervimit; anulim me një prekje
-- 📱 QR-kode për çdo vend: fleta **«6 QR për printim»** për Parking 1 (një faqe A4)
-- 🛠️ Paneli i adminit: vendet, llogaritë, rezervimet, sensorët, ura e Arduino-s, barrierat, audit log.
-  **«Vendet e Parkimit»** është bërë për 390 vende: kërkim sipas vendit, targës ose emrit, filtra sipas
-  parkingut / katit / korsisë / gjendjes, tabelë me faqe ose **hartë live** e të gjitha vendeve, dhe detajet e
-  çdo vendi me një klik. Përmbledhja tregon zënien edhe për çdo kat të Parking 4
-- 🚦 **Simulimi i trafikut** (Parking 2–4): admini e ndez me një buton dhe zgjedh sa të mbushet parkingu
-  (10–95 %); veturat e simuluara vijnë e ikin vetë, më dendur pranë hyrjes — si në një parking të vërtetë.
-  Nuk prek kurrë maketën (Parking 1), rezervimet dhe veturat e vërteta. I ndalur si parazgjedhje
-- 🤖 Asistent i thjeshtë (vendet e lira, vendi më i afërt, ku është vetura)
+**Shoferi**
+- Hartë 3D live: vetura hyn nga barriera dhe parkon kur vendi zihet; ditë, muzg dhe natë. Edhe hartë 2D dhe listë.
+- «Ku të parkoj?»: rekomandim me pikë dhe pesha të dukshme, sipas afërsisë, çmimit dhe hapësirës.
+- Rezervim vetëm me targë, faturë me QR, pagesë demonstruese, kohëmatës live.
+- «Gjej veturën» me rrugë të animuar, «Vozit» me W A S D, asistent me pyetje të lira.
+- Vende me karikim elektrik dhe për persona me aftësi të kufizuara.
+- Shqip dhe anglisht, temë e errët dhe e çelët, instalohet si aplikacion.
 
-**Maketa fizike (Arduino Uno)**
-- 6 vende me sensorë + sensor hyrjeje + sensor daljeje (8 × HC-SR04), 2 servo, LCD 16×2 I2C
-- **LCD-ja i njofton klientët**: `Vende:6  Lira:2 / Zëna:3  Rezerv:1`, harta e 6 vendeve dhe njoftimet
-  (`Mirë se vini! / Parko te: P2`, `QR OK: vendi P3`, `NDAL! PA QR-KOD`, `P3 I REZERVUAR / Ndërro vendin!` …)
-- Barriera e hyrjes hapet vetëm kur ka vend të lirë
-- **Barriera e daljes NUK hapet për veturën që s'e ka skanuar QR-kodin e vendit ku ishte parkuar**
-- **Vendi i rezervuar verifikohet vetëm nga rezervuesi**: kushdo tjetër që parkon aty dhe e skanon QR-në
-  merr njoftimin «Vendi është i rezervuar — ndërro vendin e parkimit»
-- Firmware-i e njeh vetë lidhjen e pineve në ndezje dhe s'kërkon asnjë librari shtesë për LCD-në
+**Admini (server më vete)**
+- Qendra e kontrollit: gjendja e çdo vendi, paralajmërime, barrierat, shëndeti teknik.
+- Analitika: të ardhura, mbërritje, orë me trafik, parashikim me gabim të matur, CSV, «Rikthe kohën».
+- Çmime dhe orare për çdo parking, rezervime, sensorë, çelësa API, audit log.
+
+**Maketa (Arduino Uno)**
+- 6 vende me sensorë, sensor hyrjeje dhe daljeje, 2 servo, LCD 16×2.
+- Barriera e daljes hapet vetëm kur është skanuar QR-ja e vendit. Vendin e rezervuar e verifikon vetëm rezervuesi.
+
+### Reale dhe e simuluar
+
+| Reale | E simuluar |
+|---|---|
+| Sensorët, barrierat dhe LCD-ja, kur Arduino është i lidhur | Trafiku te Parking 2–4 |
+| Rezervimet, faturat, koha, llogaritja e çmimit | Vetë pagesa: asnjë kartelë nuk preket |
+| Rekomandimi, rruga, parashikimi (pas 3 ditësh të dhënash) | Leximi i targës në demonstrim |
+
+Të dhënat e simuluara numërohen gjithmonë veç nga ato reale.
+
+## 🇬🇧 English
+
+AutoParking is a smart parking system: a physical Arduino model with ultrasonic sensors plus three virtual car
+parks (390 spots), shown on a live 3D map with reservations, invoices, spot recommendations and an admin command center.
+
+1. Install [Git](https://git-scm.com) and [Node.js 22+](https://nodejs.org), then clone the branch as shown above.
+2. Windows: run `start_app.bat`. Linux/macOS: `cp .env.example .env`, then `cd backend && npm ci && npm start`.
+3. Open http://localhost:3000/?lang=en for drivers, http://localhost:3000/?lang=en#/demo for the demo and
+   http://localhost:3100 for the admin panel, where you create the account on first use.
+
+The SQLite database is created automatically. Payments, licence-plate reading in the demo and traffic in
+Parking 2–4 are simulated. Hardware wiring: [`docs/HARDWARE.md`](docs/HARDWARE.md).
 
 ## 🏗️ Arkitektura
 
@@ -216,6 +214,8 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 ├── plani-3d/                # Plani 3D i hershëm (PHP/XAMPP, ish-dosja «finalparking») — ruhet si
 │                            # referencë; NUK nevojitet për nisjen e aplikacionit
 ├── devops/                  # Monitorimi lokal (Prometheus + Grafana)
+├── PREZANTIMI.md            # Udhëzuesi i prezantimit: rrjedha, pyetjet, reale / e simuluar
+├── docs/DATABAZA.md         # Tabelat dhe si krijohet databaza
 ├── docs/HARDWARE.md         # Pinet, ushqimi, protokolli, lista e provës së maketës
 ├── docs/raporti/            # Raporti i projektit v4 (ndarja e detyrave, Word), raporti i pajisjeve, diagramet
 ├── CONTRIBUTING.md          # Rregullat e punës me Git (degët, commit-et, PR-të)
@@ -227,36 +227,29 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 
 ## 🚀 Instalimi dhe nisja
 
-### Kërkesat
-- [Arduino IDE](https://www.arduino.cc/en/software) (ose PlatformIO)
-- [Docker](https://www.docker.com/) + Docker Compose **ose** [Node.js](https://nodejs.org/) 20+
-- Shfletues i bazuar në Chromium (Chrome / Edge) për **Web Serial API**
-
 ### 0. Çfarë duhet në kompjuter
 | Mjeti | Për çfarë | Lidhja |
 |---|---|---|
 | **Git** | Marrja dhe ruajtja e kodit | <https://git-scm.com> |
-| **Node.js 20+** | Nisja e serverit (pa Docker) | <https://nodejs.org> |
+| **Node.js 22+** | Nisja e serverit (pa Docker) | <https://nodejs.org> |
 | **Chrome ose Edge** | Lidhja me Arduino (Web Serial API) | — |
 | **Arduino IDE** *(vetëm për maketën fizike)* | Ngarkimi i firmware-it | <https://www.arduino.cc/en/software> |
 | **Docker** *(opsionale)* | Nisja me një komandë (shih 3a) | <https://www.docker.com> |
 
 ### 1. Merr kodin
 ```bash
-git clone https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
+git clone -b isra/final-parksmart --single-branch https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
 cd AUTOPARKING
-git checkout erblin/snapshot-projekti-lokal
 ```
-Dega `erblin/snapshot-projekti-lokal` është versioni aktual i projektit (kopja e gjendjes së tanishme).
-Derisa të bashkohet në `main`, puna vazhdon nga kjo degë. Pas klonimit, ti ke të njëjtin kod si çdo anëtar tjetër.
+Pas bashkimit në `main`, pjesa `-b isra/final-parksmart --single-branch` nuk duhet më.
 
 **Çfarë NUK vjen me Git (e krijon ose e merr ti):**
 
 | Skedar / dosje | Pse nuk është në Git | Si e merr |
 |---|---|---|
-| `.env` | përmban fjalëkalime dhe sekrete | `cp .env.example .env` (ose `start_app.bat` e krijon vetë). Vendos `ADMIN_PASSWORD` (min. 8 karaktere). Vlerat e tjera sekrete i jep koordinatori Erblin privatisht |
+| `.env` | përmban fjalëkalime dhe sekrete | `cp .env.example .env` (ose `start_app.bat` e krijon vetë). Lokalisht mund të mbetet siç është: llogaria e adminit krijohet te paneli. Për Docker dhe Render duhet `ADMIN_PASSWORD` |
 | `backend/node_modules/` | varësitë e Node.js | `npm install` nga `backend/` (`start_app.bat` e bën vetë) |
-| `backend/data/` | databaza lokale SQLite | krijohet vetë me `npm run seed` |
+| `backend/data/` | databaza lokale SQLite | krijohet vetë në nisjen e parë; struktura: [`docs/DATABAZA.md`](docs/DATABAZA.md) |
 
 > Repo-ja është publike: **mos vendos kurrë** fjalëkalime, çelësa API ose `.env` te kodi dhe te commit-et.
 
@@ -408,7 +401,7 @@ Rregullat e plota: [`CONTRIBUTING.md`](CONTRIBUTING.md). Përmbledhja:
 git pull                                  # para çdo pune: merr versionin më të fundit
 git checkout -b emri/veçoria              # p.sh. isra/qr-faqja — puna bëhet në degën tënde
 # ... ndrysho, provo ...
-cd backend && npm test                    # të 127 testet duhet të kalojnë
+cd backend && npm test                    # të gjitha testet duhet të kalojnë
 cd ..
 git add <skedarët e tu>                   # mos shto .env, backend/data/ ose node_modules/
 git commit -m "Çfarë u bë dhe pse"        # commit-e të vogla, mesazh i qartë
@@ -475,12 +468,13 @@ QR te vendet (adresa e vjetër e QR-së së një vendi tregon vetëm faturën/re
 
 ## 🧪 Testimi
 
-Testet e automatizuara të backend-it (**127 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
+Testet e automatizuara të backend-it (**142 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
 faturat dhe pagesat e rezervimeve, përdorimi pa regjistrim, rezervimet te maketa, dy barrierat, autentikimi,
 sensorët, llogaritë e vizitorëve, skanimi i QR-së dhe verifikimi për barrierën, rezervimet, SSE, databaza,
 kufizimi i login-it; rregullat e maketës — vendi i rezervuar e refuzon skanimin e të tjerëve
 (`physical-rules.test.js`); planimetria e 390 vendeve dhe rrugët deri te çdo vend, edhe nëpër rampë
-(`layout.test.js`); trafiku i simuluar (`simulator.test.js`)):
+(`layout.test.js`); trafiku i simuluar (`simulator.test.js`); rekomandimi, parashikimi, privatësia dhe siguria
+(`intelligence.test.js`); përkthimi anglisht (`i18n.test.js`)):
 
 ```bash
 cd backend && npm test
@@ -547,16 +541,18 @@ Ndarja e plotë e detyrave (numrat E/B/M/D/I/L, dorëzimet dhe degët e GitHub) 
   lista e provës hap pas hapi është te [`docs/HARDWARE.md`](docs/HARDWARE.md#9-lista-e-provës-në-maketën-e-vërtetë).
 - Veturat e simulimit të trafikut (Parking 2–4) janë vetëm për demonstrim: quhen «Simulim» dhe kanë targa me
   kode rajoni që s'ekzistojnë (`08-…`, `09-…`), që të mos ngatërrohen me vetura të vërteta.
-- Zgjerim i mundshëm: historik dhe grafikë analitikë, njoftime për skadimin e rezervimit.
+- Kush e di targën e plotë mund ta gjejë ku është vetura, sepse «Gjej veturën» punon pa regjistrim.
+- Zgjerim i mundshëm: kamerë ANPR, pagesë me bankë, maketë me ESP32.
 
 ## 📄 Licenca
 
-Projekti shpërndahet nën licencën **MIT**. Shiko skedarin [`LICENSE`](LICENSE) për detaje.
+Projekti shpërndahet nën licencën **MIT**. Bibliotekat dhe shkronjat e përfshira kanë licencat e tyre
+(`frontend/public/vendor`, `frontend/shared/assets/fonts`).
 
 ---
 
 <div align="center">
 
-Realizuar me  nga ekipi i moduleve STC dhe SEW • 2026–2027
+Realizuar nga ekipi i moduleve STC dhe SEW • 2026–2027
 
 </div>

@@ -1,0 +1,6 @@
+# Skedarët .bat duhen me CRLF që cmd t'i lexojë, edhe kur klonohen pa autocrlf
+*.bat   text eol=crlf
+*.sh    text eol=lf
+*.glb   binary
+*.woff2 binary
+*.docx  binary

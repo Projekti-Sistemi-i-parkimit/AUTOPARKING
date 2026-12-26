@@ -5,7 +5,7 @@ Teknologjitë: **Node.js (Express) + SQLite (better-sqlite3)** — sipas arkitek
 
 ## Nisja lokale
 
-Kërkohet Node.js 20+.
+Kërkohet Node.js 22+.
 
 ```bash
 cp .env.example .env        # NË RRËNJË të repo-s — vendos ADMIN_PASSWORD etj.
