@@ -189,6 +189,9 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │   │   ├── js/app.js        # Pamjet: ballina, harta, QR, gjej veturën, rezervo, fatura
 │   │   ├── js/map2d.js      # Harta 2D
 │   │   ├── js/scene3d.js    # Skena 3D (three.js) — e njëjta për të 4 parkingjet
+│   │   ├── js/listview.js   # Lista e vendeve (pamja e tretë)
+│   │   ├── js/assistant.js  # Asistenti shqip/anglisht
+│   │   ├── sw.js, offline.html, manifest.webmanifest   # Aplikacion i instalueshëm
 │   │   ├── js/lcd.js        # Pasqyra e LCD-së së maketës (i njëjti tekst si në LCD-në e vërtetë)
 │   │   ├── vendor/three/    # three.js (lokalisht, pa internet)
 │   │   └── assets/models/   # Modeli 3D i veturës
@@ -201,6 +204,7 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │   │   └── css/admin.css
 │   └── shared/              # E përbashkët për të dyja faqet
 │       ├── css/             # styles.css (komponentët) + parksmart.css (dizajni, 3D, printimi)
+│       ├── js/i18n.js       # Gjuha SQ | EN; fjalori te i18n-en.js
 │       ├── js/              # api.js (klienti i API-së), core.js (UI, tema),
 │       │                    # lots.js (4 parkingjet: sa vende, korsi e kate ka secili — burimi i vetëm)
 │       └── vendor/          # Gjeneruesi i QR-ve

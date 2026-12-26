@@ -442,7 +442,7 @@ const Flow = (window.Flow = {
 const Viewer = (window.Viewer = {
   scene: null, host: null, lotId: null, opts: {}, level: 0, selected: null, token: 0,
   route2d: null, // vendi drejt të cilit është vizatuar rruga (mbahet edhe kur ndërrohet 3D ↔ 2D)
-  mode: localStorage.getItem("pi_view_mode") === "2d" ? "2d" : "3d",
+  mode: ["2d", "list"].includes(localStorage.getItem("pi_view_mode")) ? localStorage.getItem("pi_view_mode") : "3d",
   module: null, note: "",
 
   load() { return this.module || (this.module = import("./scene3d.js")); },
@@ -462,10 +462,11 @@ const Viewer = (window.Viewer = {
         <div class="viewer-tools">
           ${lot.floors > 1 ? `<div class="seg" data-v="floors">${Array.from({ length: lot.floors }, (_, i) =>
             `<button type="button" data-level="${i}">K${i + 1}</button>`).join("")}</div>` : ""}
-          <div class="seg"><button type="button" data-mode="3d">3D</button><button type="button" data-mode="2d">2D</button></div>
+          <div class="seg"><button type="button" data-mode="3d">3D</button><button type="button" data-mode="2d">2D</button><button type="button" data-mode="list">Lista</button></div>
           <button type="button" class="tool" data-v="reset" title="Rikthe pamjen" aria-label="Rikthe pamjen">⟲</button>
           <button type="button" class="tool" data-v="rotate" title="Rrotullim automatik" aria-label="Rrotullim automatik">↻</button>
           ${opts.drive !== false ? `<button type="button" class="tool wide" data-v="drive" title="Vozit vetë nga hyrja deri te vendi">🚗 Vozit</button>` : ""}
+          <button type="button" class="tool" data-v="full" title="Ekran i plotë" aria-label="Ekran i plotë">⛶</button>
         </div>
       </div>
       <div class="viewer-stage" data-v="stage"></div>
@@ -493,6 +494,11 @@ const Viewer = (window.Viewer = {
       if (!this.scene) { UI.toast("Vozitja kërkon pamjen 3D", "info"); return; }
       this.scene.toggleDrive();
     };
+    q("full").hidden = !document.fullscreenEnabled;
+    q("full").onclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else host.requestFullscreen().catch(() => UI.toast("Ekrani i plotë nuk u hap në këtë shfletues", "error"));
+    };
     await this.build();
   },
 
@@ -501,7 +507,7 @@ const Viewer = (window.Viewer = {
     const stage = this.host?.querySelector('[data-v="stage"]');
     if (!stage) return;
     if (this.scene) { this.scene.dispose(); this.scene = null; }
-    stage.classList.remove("is2d");
+    stage.classList.remove("is2d", "islist");
     stage.innerHTML = this.mode === "3d" ? `<div class="viewer-loading"><span class="spinner"></span> Duke ngarkuar pamjen 3D…</div>` : "";
 
     if (this.mode === "3d") {
@@ -526,9 +532,9 @@ const Viewer = (window.Viewer = {
         this.mode = "2d";
         this.note = "Pamja 3D s'u ngarkua në këtë pajisje — po shfaqet planimetria 2D";
       }
-    } else this.note = "Kliko një vend për detaje, rrugë ose rezervim";
+    } else this.note = "Kliko një vend për detaje, rrugë ose rezervim"; // 2D dhe lista
     if (my !== this.token) return;
-    if (this.mode === "2d") this.render2d();
+    if (this.mode !== "3d") this.render2d();
     this.refresh();
     if (this.selected) this.scene?.select(this.selected);
     if (this.route2d && this.scene) this.scene.navigateTo(this.route2d, { fly: false });
@@ -583,13 +589,20 @@ const Viewer = (window.Viewer = {
   refresh() {
     if (!this.host) return;
     if (this.scene) this.scene.update(this.states());
-    else if (this.mode === "2d") this.render2d();
+    else if (this.mode !== "3d") this.render2d();
   },
 
-  // Harta 2D (SVG) — js/map2d.js
+  // Harta 2D (SVG) — js/map2d.js · Lista e vendeve — js/listview.js
   render2d() {
     const stage = this.host?.querySelector('[data-v="stage"]');
-    if (!stage) return;
+    if (!stage || this.mode === "3d") return;   // skena 3D po ngarkohet
+    if (this.mode === "list") {
+      SpotList.render(stage, {
+        lotId: this.lotId, level: this.level, selected: this.selected, states: this.states(),
+        onSelect: (key) => this.select(key, true),
+      });
+      return;
+    }
     Map2D.render(stage, {
       lotId: this.lotId, level: this.level, selected: this.selected, routeKey: this.route2d,
       states: this.states(),
@@ -611,6 +624,11 @@ const Viewer = (window.Viewer = {
 
   // Vizaton rrugën deri te vendi; kthen gjatësinë në metra (edhe në 2D).
   navigate(key) {
+    if (this.mode === "list") {              // rruga vizatohet vetëm në hartë
+      this.selected = key;
+      this.level = ParkGeo.levelOf(key);
+      this.setMode("3d");
+    }
     this.route2d = key;
     this.select(key);
     const r = this.scene?.navigateTo(key);
@@ -815,7 +833,7 @@ const Shell = {
     el.innerHTML = Object.values(LOTS).map((lot) => {
       const c = Data.lotCounts(lot.id);
       return `<button type="button" role="tab" class="lot-tab ${lot.id === Views.lot ? "on" : ""}" data-lot="${lot.id}" aria-selected="${lot.id === Views.lot}">
-        <b>${lot.name}</b><small>${c.free}/${c.total} të lira</small></button>`;
+        <b data-short="P${lot.n}">${lot.name}</b><small>${c.unknown === c.total ? "Pa sinjal" : c.free + "/" + c.total}</small></button>`;
     }).join("");
     el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => Views.setLot(b.dataset.lot)));
   },
@@ -850,7 +868,7 @@ const Views = (window.Views = {
     this.lot = id;
     localStorage.setItem("pi_lot", id);
     this.sel = null; this.routeInfo = null;
-    Router.render();
+    return Router.render();
   },
 
   /* ===== Ballina / Harta 3D ===== */
@@ -876,7 +894,14 @@ const Views = (window.Views = {
     Shell.renderTabs();
 
     v.innerHTML = `
-      ${mode === "home" ? `<section class="lot-cards" id="lotCards"></section>` : `
+      ${mode === "home" ? `<section class="welcome">
+          <div class="eyebrow" id="availability"></div>
+          <h1>Ku do të parkosh?</h1>
+          <div class="quick"><button class="btn" id="quickPark">Gjej vendin më të afërt <span>→</span></button>
+          <a href="#/reserve">Rezervo</a></div>
+        </section>
+        <div class="lot-heading"><h2>Parkingjet</h2><span>P2 · P3 · P4 virtuale</span></div>
+        <section class="lot-cards" id="lotCards"></section>` : `
         <div class="page-head"><div><h1>Harta e parkingut</h1><p>Gjendja live e çdo vendi — e gjelbër i lirë, e kuqe i zënë. Kliko një vend për rrugën ose për ta rezervuar. Zgjidh pamjen 3D ose 2D.</p></div></div>`}
       <section class="board ${mode}">
         <div class="card" id="viewer"></div>
@@ -886,7 +911,16 @@ const Views = (window.Views = {
           ${mode === "home" ? `<div class="card card-pad" id="assistPanel"></div>` : `<div class="card card-pad" id="lotStats"></div>`}
         </aside>
       </section>
-      ${mode === "home" ? `<section class="grid-3 mt" id="homeStats"></section>` : ""}`;
+      ${mode === "home" ? `<section class="grid-3 mt" id="homeStats"></section>
+      <section class="card journey mt"><h2>Si funksionon?</h2>
+        <ol>
+          <li><b>Zgjidh vendin</b><small>në hartë, në listë ose me asistentin</small></li>
+          <li><b>Rezervo</b><small>mjafton targa, pa regjistrim</small></li>
+          <li><b>Paguaj faturën</b><small>online ose me QR-në e saj</small></li>
+          <li><b>Ndiq rrugën</b><small>nga hyrja deri te vendi</small></li>
+          <li><b>Parko dhe dil</b><small>barriera hapet vetë</small></li>
+        </ol>
+      </section>` : ""}`;
 
     const paint = () => {
       if (mode === "home") { this.paintLotCards(); this.paintHomeStats(); }
@@ -895,7 +929,13 @@ const Views = (window.Views = {
       this.paintMinePanel();
     };
     paint();
-    if (mode === "home") this.paintAssistant();
+    if (mode === "home") {
+      this.paintAssistant();
+      UI.$("quickPark").onclick = () => {
+        const key = this.pickNearest(false);
+        if (key) this.showOnMap(key);
+      };
+    }
 
     Router.live = (kind) => {
       Shell.renderTabs();
@@ -931,20 +971,26 @@ const Views = (window.Views = {
   paintLotCards() {
     const el = UI.$("lotCards");
     if (!el) return;
+    const count = Data.lotCounts(this.lot);
+    UI.$("availability").textContent = LOTS[this.lot].name + "  ·  " + (count.unknown === count.total ? "Pa sinjal" : count.free + " vende të lira");
+    UI.$("quickPark").disabled = !count.free;
     el.innerHTML = Object.values(LOTS).map((lot) => {
       const c = Data.lotCounts(lot.id);
       const known = c.total - c.unknown;
       const pct = known ? Math.round(((c.occupied + c.reserved) / known) * 100) : 0;
       const offline = lot.id === "A" && c.unknown === c.total;
       return `<button type="button" class="card lot-card ${lot.id === this.lot ? "on" : ""}" data-lot="${lot.id}">
-        <span class="lot-badge k-${lot.kind}">P${lot.n}</span>
+        <img class="lot-photo" src="assets/home-lot-${lot.n}.jpg" alt="">
         <span class="lc-main"><b>${lot.name}</b><small>${lot.title}</small></span>
-        <span class="lc-num">${offline ? "—" : c.free}<small>/ ${c.total} të lira</small></span>
+        <span class="lc-num">${offline ? "—" : c.free}<small>${offline ? "Pa sinjal" : "/ " + c.total + " të lira"}</small></span>
         <span class="lc-bar"><i style="width:${offline ? 0 : pct}%"></i></span>
-        <span class="lc-tag ${lot.online ? "online" : "phys"}">${offline ? "Arduino jo i lidhur" : lot.tag}</span>
+        <span class="lc-tag ${lot.online ? "online" : "phys"}">${offline ? "Pa sinjal" : lot.tag}</span>
       </button>`;
     }).join("");
-    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => this.setLot(b.dataset.lot)));
+    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = async () => {
+      await this.setLot(b.dataset.lot);
+      requestAnimationFrame(() => UI.$("viewer")?.scrollIntoView({block:"start", behavior:"smooth"}));
+    }));
   },
 
   paintHomeStats() {
@@ -1138,7 +1184,7 @@ const Views = (window.Views = {
     return r;
   },
 
-  pickNearest() {
+  pickNearest(navigate = true) {
     const lot = LOTS[this.lot];
     let best = null, bestLen = Infinity;
     for (let n = 1; n <= ParkGeo.total(lot); n++) {
@@ -1148,6 +1194,7 @@ const Views = (window.Views = {
       if (len < bestLen) { bestLen = len; best = key; }
     }
     if (!best) { UI.toast(`${lot.name} s'ka vende të lira për momentin`, "error"); return null; }
+    if (!navigate) return best;
     this.sel = best;
     this.routeInfo = { key: best, meters: Viewer.navigate(best) };
     this.paintSpotPanel();
@@ -1218,50 +1265,24 @@ const Views = (window.Views = {
   paintAssistant() {
     const el = UI.$("assistPanel");
     if (!el) return;
-    if (!this.chat.length) this.chat = [{ who: "bot", text: "Përshëndetje! Më pyet për vendet e lira, veturën tënde, rezervimin ose QR-kodet." }];
+    if (!this.chat.length) this.chat = [{ who: "bot", text: "Përshëndetje! Më pyet për vendet e lira, çmimin, rezervimin ose veturën tënde." }];
     el.innerHTML = `
       <h3>Asistenti i parkingut</h3>
       <div class="chat" id="chatLog">${this.chat.slice(-6).map((m) => `<p class="${m.who}">${m.text}</p>`).join("")}</div>
       <div class="chips">
-        ${["Sa vende të lira ka?", "Vendi më i afërt", "Ku është vetura ime?", "Si funksionon QR-ja?"].map((q) => `<button type="button" class="chip" data-q="${q}">${q}</button>`).join("")}
+        ${["Sa vende të lira ka?", "Vendi më i afërt", "Ku është vetura ime?", "Sa kushtojnë 3 orë?"].map((q) => `<button type="button" class="chip" data-q="${q}">${q}</button>`).join("")}
       </div>
       <form id="chatForm" class="chat-form"><input id="chatIn" maxlength="120" placeholder="Shkruaj pyetjen…" aria-label="Pyetja për asistentin"><button class="btn btn-primary btn-sm" type="submit">Dërgo</button></form>`;
     const ask = (q) => {
       q = q.trim();
       if (!q) return;
-      this.chat.push({ who: "me", text: UI.esc(q) }, { who: "bot", text: this.answer(q) });
+      this.chat.push({ who: "me", text: UI.esc(q) }, { who: "bot", text: Assistant.reply(q) });
       this.paintAssistant();
     };
     el.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => ask(b.dataset.q)));
     UI.$("chatForm").onsubmit = (e) => { e.preventDefault(); ask(UI.$("chatIn").value); };
     const log = UI.$("chatLog");
     log.scrollTop = log.scrollHeight;
-  },
-
-  answer(q) {
-    const t = q.toLowerCase();
-    const has = (...w) => w.some((x) => t.includes(x));
-    if (has("afërt", "afert", "rekomand", "më të mir", "me te mir")) {
-      const best = this.pickNearest();
-      return best ? `Vendi i lirë më afër hyrjes është <b>${best}</b> — rruga u vizatua në hartë.` : "S'ka vende të lira në këtë parking për momentin.";
-    }
-    if (has("vetur", "makin", "kerr", "ku e kam", "ku është", "ku eshte")) {
-      if (!API.identity()) return "Shkruaj targën te «Parkimi im» ose te <a href=\"#/find\">Gjej veturën</a> dhe ta tregoj menjëherë vendin — pa regjistrim.";
-      const p = Data.mine.parking[0];
-      if (p) return `Vetura jote <b>${UI.esc(p.plate)}</b> është te <b>${UI.esc(p.key)}</b> (${UI.lotOf(p.key)?.name}, ${ParkGeo.floorLabel(p.key)}). <a href="#/find?key=${encodeURIComponent(p.key)}">Më ço atje →</a>`;
-      return "S'kam të ruajtur asnjë vend për veturën tënde. Kur të parkosh, skano QR-kodin e vendit.";
-    }
-    if (has("pages", "pagu", "fatur", "çmim", "cmim", "kushton", "tarif", "euro")) {
-      return `Rezervimi ka faturë: <b>${UI.money(UI.tariff.rate_cents)}</b> për orë (me orar daljeje) ose <b>${UI.money(UI.tariff.open_cents)}</b> fikse (pa orar). Paguhet online sapo rezervon, ose më vonë duke skanuar QR-në e faturës. Pa pagesë rampa nuk hapet. <a href="#/qr">Faturat e mia →</a>`;
-    }
-    if (has("rezerv")) return `Kliko një vend të lirë në hartë dhe shtyp «Rezervo» (ose hap <a href="#/reserve">Rezervo</a>). Mjafton targa — pa regjistrim; herën tjetër vetëm konfirmon «Po, rezervo». Pastaj paguaj faturën online (${UI.money(UI.tariff.open_cents)} pa orar · ${UI.money(UI.tariff.rate_cents)}/orë me orar) — pa pagesë rampa nuk hapet.`;
-    if (has("qr", "skan", "kod")) return "Te Parking 1 (maketa) çdo vend ka QR-kodin e vet: skanoje kur parkon dhe shtyp «Ruaje» — pa skanim barriera e daljes nuk hapet. Vendin e rezervuar e verifikon vetëm rezervuesi: kujtdo tjetër i del njoftimi «vendi është i rezervuar — ndërro vendin». Te Parking 2–4 QR-ja është vetëm për faturën dhe pagesën online të rezervimit.";
-    if (has("barrier", "ramp", "dal", "dil")) return "Në Parking 1 barriera e daljes hapet vetëm për veturat që e kanë skanuar QR-kodin e vendit (LCD: «NDAL! PA QR-KOD»). Për rezervimet, rampa hapet vetëm pasi të paguhet fatura (LCD: «NDAL! PA PAGESË»).";
-    if (has("lcd", "ekran")) return "LCD-ja e maketës tregon sa vende ka, sa janë të lira, të zëna dhe të rezervuara, pastaj hartën e 6 vendeve: ▢ i lirë, ■ i zënë me QR, ▣ i zënë pa QR, R i rezervuar. E njëjta LCD shfaqet edhe në hartën 3D/2D të Parking 1.";
-    if (has("lir", "vend", "sa ", "zën", "zen", "plot")) {
-      return Object.values(LOTS).map((lot) => { const c = Data.lotCounts(lot.id); return `${lot.name}: <b>${c.free}</b>/${c.total} të lira`; }).join("<br>");
-    }
-    return "Mund të të ndihmoj me: vendet e lira, vendin më të afërt, gjetjen e veturës, rezervimin dhe QR-kodet.";
   },
 
   /* ===== Faqja e QR-kodit të një vendi: "Parkova këtu" =====
@@ -1877,6 +1898,10 @@ const Views = (window.Views = {
           <span class="kicker">Parking 1 · maketa fizike</span>
           <h3>Parkova — skano QR-në e vendit</h3>
           <p class="muted small">Hape kamerën e telefonit dhe drejtoje te QR-kodi i ngjitur te vendi. S'mund ta skanosh? Shkruaj kodin që është nën QR:</p>
+          <div class="sp-actions mt"><button type="button" class="btn btn-primary" id="qrCam">Skano me kamerë</button>
+          <label class="btn btn-ghost" for="qrImage">Lexo QR nga fotografia</label></div>
+          <input type="file" id="qrImage" accept="image/*" hidden>
+          <div id="photoReader"></div>
           <form id="codeForm" class="inline-form mt">
             <input id="codeIn" class="plate-input" maxlength="8" placeholder="p.sh. A-P3" aria-label="Kodi i vendit">
             <button class="btn btn-primary" type="submit">Vazhdo</button>
@@ -1906,6 +1931,69 @@ const Views = (window.Views = {
       <div id="qrInvoices"></div>
       <div class="card card-pad mt" id="qrMine"></div>`;
 
+    // ParkSmart3D: lexo lokalisht vetëm kodet e vendeve dhe faturave.
+    // Kthen false kur kodi nuk është i AutoParking-ut.
+    const openCode = (text) => {
+      const route = text.trim().split("#/").pop();
+      if (/^r[/]rt_[a-f0-9]{64}$/.test(route)) location.hash = "#/" + route;
+      else if (/^(p[/])?A-P[1-6]$/.test(route)) {
+        UI.$("codeIn").value = route.split("/").pop();
+        UI.$("codeForm").requestSubmit();
+      } else {
+        UI.$("codeAlert").textContent = "Ky kod nuk i përket një vendi ose fature AutoParking.";
+        return false;
+      }
+      return true;
+    };
+    // Kamera live. Ndalet kur lexohet një kod, me butonin ose kur ndërrohet faqja.
+    let camera = null;
+    const stopCamera = async () => {
+      const cam = camera;
+      camera = null;
+      window.removeEventListener("hashchange", stopCamera);
+      if (UI.$("qrCam")) UI.$("qrCam").textContent = "Skano me kamerë";
+      if (cam) try { await cam.stop(); cam.clear(); } catch { /* ishte ndalur */ }
+    };
+    UI.$("qrCam").onclick = async () => {
+      if (camera) return stopCamera();
+      const feedback = UI.$("codeAlert"), button = UI.$("qrCam");
+      feedback.textContent = "";
+      if (!navigator.mediaDevices?.getUserMedia) {
+        feedback.textContent = "Kamera punon vetëm me HTTPS ose në localhost. Lexo QR-në nga një fotografi ose shkruaj kodin.";
+        return;
+      }
+      button.disabled = true;
+      const cam = new Html5Qrcode("photoReader");
+      try {
+        await cam.start({ facingMode: "environment" }, { fps: 8, qrbox: { width: 220, height: 220 } },
+          (text) => { if (camera === cam && openCode(text)) stopCamera(); }, () => {});
+        camera = cam;
+        if (Router.stale(seq)) { stopCamera(); return; }
+        window.addEventListener("hashchange", stopCamera);
+        button.textContent = "Ndalo kamerën";
+      } catch {
+        feedback.textContent = "Kamera nuk u hap. Lejo kamerën në shfletues, lexo QR-në nga një fotografi ose shkruaj kodin.";
+      } finally { button.disabled = false; }
+    };
+    UI.$("qrImage").onchange = async ({target}) => {
+      const file = target.files[0];
+      if (!file) return;
+      const feedback = UI.$("codeAlert");
+      await stopCamera();
+      feedback.textContent = "Duke lexuar QR…";
+      target.disabled = true;
+      try {
+        const reader = new Html5Qrcode("photoReader");
+        const text = await reader.scanFile(file, false);
+        if (Router.stale(seq)) return;
+        openCode(text);
+      } catch {
+        feedback.textContent = "QR-ja nuk u lexua. Provo një foto më të qartë ose shkruaj kodin.";
+      } finally {
+        target.value = "";
+        target.disabled = false;
+      }
+    };
     UI.$("codeForm").onsubmit = (e) => {
       e.preventDefault();
       const code = UI.$("codeIn").value.trim().toUpperCase().replace(/\s+/g, "");
@@ -1999,3 +2087,13 @@ API.config()
   })
   .catch(() => { /* zhvillim lokal pa konfigurim — përdoret location.origin */ });
 Router.go();
+
+// Aplikacion i instalueshëm (PWA): faqe "pa lidhje" dhe buton instalimi
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("PWA:", e.message));
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  const button = UI.$("installApp");
+  button.hidden = false;
+  button.onclick = async () => { button.hidden = true; await e.prompt(); };
+});
+window.addEventListener("appinstalled", () => { UI.$("installApp").hidden = true; });

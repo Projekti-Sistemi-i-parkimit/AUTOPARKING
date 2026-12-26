@@ -13,7 +13,7 @@ RUN npm ci --omit=dev
 
 # ---------- Faza 2: imazhi final ----------
 FROM node:22-slim
-ENV NODE_ENV=production
+ENV NODE_ENV=production PUBLIC_BIND=0.0.0.0
 WORKDIR /app/backend
 
 COPY --from=deps /app/backend/node_modules ./node_modules

@@ -36,7 +36,7 @@ const Admin = (window.Admin = {
     box.innerHTML = `
       <div class="card login-card">
         <div class="login-brand">
-          <span class="brand-ring">P</span>
+          <img class="brand-logo" src="assets/logo.png" alt="" width="46" height="46">
           <span><b>AutoParking</b><small>Paneli i adminit</small></span>
         </div>
         <h1>Hyrja e administratorit</h1>
@@ -108,7 +108,7 @@ const Admin = (window.Admin = {
     box.innerHTML = `
       <div class="card login-card">
         <div class="login-brand">
-          <span class="brand-ring">P</span>
+          <img class="brand-logo" src="assets/logo.png" alt="" width="46" height="46">
           <span><b>AutoParking</b><small>Paneli i adminit</small></span>
         </div>
         <h1>Mirë se erdhe — hyrja e parë</h1>

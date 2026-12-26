@@ -42,10 +42,14 @@ const G = window.ParkGeo;
 const LOTS = window.LOTS;
 const Lcd = window.ParkLcd;
 const H = G.LEVEL_H;
+const T = window.I18n ? window.I18n.t : (s) => s; // tekstet e vizatuara në canvas
 
 const COLORS = { free: 0x20dc9a, occupied: 0xff5368, reserved: 0xffbd4a, unknown: 0x7d8aa0, mine: 0x2bb8ff };
 const PAINTS = [0xf2f4f7, 0xb5302a, 0x25324d, 0x2e7fd6, 0x8d99a6, 0x15181d, 0xd0a11a, 0x2f7a49];
 const CAR_MODEL = "assets/models/cars/audi_rs7.glb";
+// Veturat që mund të zgjidhen te «Vozit» (modelet e ParkSmart3D). E para është
+// modeli i veturave të parkuara; të tjerat ngarkohen vetëm kur zgjidhen.
+const DRIVE_CARS = { rs7: "Audi RS7", audi_r8: "Audi R8", "2018_audi": "Audi 2018", bmw_m8: "BMW M8", sports_car: "Sport" };
 const GLB_MAX = 48;        // sa vetura (më të afërtat) vizatohen me modelin e detajuar
 const DRIVE_VMAX = 9;      // m/s
 
@@ -339,7 +343,8 @@ function loadCarAssets() {
   if (!carAssetsPromise) {
     carAssetsPromise = (async () => {
       const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-      const gltf = await new GLTFLoader().loadAsync(CAR_MODEL);
+      const loader = new GLTFLoader();
+      const gltf = await loader.loadAsync(CAR_MODEL);
       const model = gltf.scene;
       model.updateMatrixWorld(true);
       let box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
@@ -403,6 +408,38 @@ function loadCarAssets() {
     carAssetsPromise.catch(() => { carAssetsPromise = null; }); // provo sërish herën tjetër
   }
   return carAssetsPromise;
+}
+
+// Modelet e tjera për vozitje: të ngjeshura (meshopt), me bojën e tyre.
+const driveModels = new Map();
+function loadDriveModel(id) {
+  if (!driveModels.has(id)) {
+    const job = (async () => {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import("three/addons/loaders/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`assets/models/cars/drive/${id}.glb`);
+      const wrap = new THREE.Group();
+      wrap.add(gltf.scene);
+      const box = new THREE.Box3().setFromObject(wrap), size = box.getSize(new THREE.Vector3());
+      if (size.x > size.z) { wrap.rotation.y = Math.PI / 2; box.setFromObject(wrap).getSize(size); }
+      if (id === "bmw_m8") { wrap.rotation.y += Math.PI; box.setFromObject(wrap); }   // ky model shikon nga prapa
+      const k = Math.min(2.15 / size.x, 4.5 / size.z), c = box.getCenter(new THREE.Vector3());
+      wrap.scale.setScalar(k);
+      wrap.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+      wrap.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        // xhami me transmetim kërkon një vizatim të dytë të skenës: këtu mjafton tejdukshmëria
+        if (o.material.transmission > 0) { o.material.transmission = 0; o.material.transparent = true; o.material.opacity = Math.min(o.material.opacity, 0.45); }
+      });
+      const out = new THREE.Group();
+      out.add(wrap);
+      return out;
+    })();
+    driveModels.set(id, job);
+    job.catch(() => driveModels.delete(id)); // provo sërish herën tjetër
+  }
+  return driveModels.get(id);
 }
 
 // Kopje e plotë e modelit (me brendësi) për veturën që vozitet.
@@ -602,6 +639,13 @@ export class ParkingScene {
     this.scene.add(sun);
   }
 
+  // Përpilim në sfond; dispose() pret që të mbarojnë të gjitha.
+  compile() {
+    const job = this.renderer.compileAsync(this.scene, this.camera);
+    this.compiling = Promise.allSettled([this.compiling, job]);
+    return job;
+  }
+
   // Shader-at përpilohen në sfond (pa e ngrirë faqen); pastaj nis vizatimi.
   async prepare() {
     const note = document.createElement("div");
@@ -611,7 +655,7 @@ export class ParkingScene {
     try {
       if (this.renderer.compileAsync) {
         await Promise.race([
-          this.renderer.compileAsync(this.scene, this.camera),
+          this.compile(),
           new Promise((r) => setTimeout(r, 6000)),
         ]);
       }
@@ -666,7 +710,7 @@ export class ParkingScene {
     rb.box(M.ground, 9, 0.5, 11, spineX, -0.3, entryZ + 5.5);
     this.sign(root, 5.2, 1.5, 512, 148, (c, w, h) => {
       c.fillStyle = "#f5c84b"; c.font = "bold 110px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText("HYRJA", w / 2, h / 2 + 6);
+      c.fillText(T("HYRJA"), w / 2, h / 2 + 6);
     }, spineX, 0.02, entryZ + 7.2, { flat: true, transparent: true });
 
     if (lot.kind === "outdoor") {
@@ -764,7 +808,7 @@ export class ParkingScene {
     this.sign(group, 3.6, 0.95, 256, 68, (c, w, h) => {
       c.fillStyle = "#0b2a55"; c.fillRect(0, 0, w, h);
       c.fillStyle = "#fff"; c.font = "bold 34px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(`RAMPA ↑ KATI ${L + 2}`, w / 2, h / 2 + 2);
+      c.fillText(T(`RAMPA ↑ KATI ${L + 2}`), w / 2, h / 2 + 2);
     }, halfW - 0.4, L * H + 3.2, r.zIn, { rotY: -Math.PI / 2 });
     group.userData.level = L;
     this.scene.add(group);
@@ -873,7 +917,7 @@ export class ParkingScene {
         this.sign(g, 4.6, 1.3, 256, 72, (c, w, h) => {
           c.fillStyle = "#0b2a55"; c.fillRect(0, 0, w, h);
           c.fillStyle = "#fff"; c.font = "bold 44px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
-          c.fillText("KATI " + (level + 1), w / 2, h / 2 + 2);
+          c.fillText(T("KATI " + (level + 1)), w / 2, h / 2 + 2);
         }, 4, 4.25, halfD + 0.32)
       );
     }
@@ -893,7 +937,7 @@ export class ParkingScene {
         c.fillStyle = "#0b2a55"; c.fillRect(0, top, 512, 128);
         c.fillStyle = "#f5c84b"; c.fillRect(0, top, 512, 9);
         c.fillStyle = "#fff"; c.font = "bold 58px Arial";
-        c.fillText(`KORSIA ${G.laneNo(lot, k)}`, 256, top + 52);
+        c.fillText(T(`KORSIA ${G.laneNo(lot, k)}`), 256, top + 52);
         c.fillStyle = "#f5c84b"; c.font = "bold 38px Arial";
         c.fillText(`P${r.from} – P${r.to}`, 256, top + 102);
       }
@@ -1071,12 +1115,13 @@ export class ParkingScene {
         layer.sig = "";
       }
       if (this.drive?.car && !this.drive.isModel) {
-        this.drive.car.clear();
-        this.drive.car.add(heroCar(assets, 3));
         this.drive.isModel = true;
+        if (this.drive.model === "rs7") { this.drive.car.clear(); this.drive.car.add(heroCar(assets, 3)); }
       }
       // shader-at e modelit përpilohen në sfond, pastaj veturat ndërrohen pa ngecje
-      try { if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera); } catch { /* vazhdon */ }
+      try {
+        if (this.renderer.compileAsync) await this.compile();
+      } catch { /* vazhdon */ }
       if (this.disposed) return;
       this.glbReady = true;
       this.layoutCars(true);
@@ -1152,7 +1197,7 @@ export class ParkingScene {
         if (c.roundRect) { c.beginPath(); c.roundRect(4, 4, cw - 8, h - 8, 26); c.fill(); }
         else c.fillRect(4, 4, cw - 8, h - 8);
         c.fillStyle = "#fff"; c.font = `bold ${kind === "held" ? 44 : 50}px Arial`; c.textAlign = "center"; c.textBaseline = "middle";
-        c.fillText(text, cw / 2, h / 2 + 3);
+        c.fillText(T(text), cw / 2, h / 2 + 3);
       }));
       this.badges[kind] = this.own(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
     }
@@ -1286,7 +1331,7 @@ export class ParkingScene {
     const board = (text, bg, x, y, z) => this.sign(root, 3.6, 0.95, 256, 68, (c, w, h) => {
       c.fillStyle = bg; c.fillRect(0, 0, w, h);
       c.fillStyle = "#fff"; c.font = "bold 40px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(text, w / 2, h / 2 + 2);
+      c.fillText(T(text), w / 2, h / 2 + 2);
     }, x, y, z);
     board("HYRJA ↑", "#0f7a4d", spineX, 3.45, entryZ + 0.1);
     board("DALJA ↑", "#b3262f", spineX, 3.0, exitZ + 0.4);
@@ -1805,6 +1850,7 @@ export class ParkingScene {
       <span data-r="speed"></span>
       <div class="v3d-hud-row">
         <button type="button" data-r="restart">↺ Rifillo</button>
+        <label class="v3d-car">Vetura <select data-r="car">${Object.entries(DRIVE_CARS).map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select></label>
         <button type="button" data-r="phone" hidden>📱 Zgjidh vendin</button>
         <button type="button" data-r="park" class="go" hidden>${physical ? "📱 Skano QR-në e vendit" : "✓ Parko këtu"}</button>
       </div>`;
@@ -1848,12 +1894,16 @@ export class ParkingScene {
 
     const ref = (n) => hud.querySelector(`[data-r="${n}"]`);
     this.drive = {
-      on: false, car, hud, phone, pad, keys, isModel: !!this.carAssets,
+      on: false, car, hud, phone, pad, keys, isModel: !!this.carAssets, model: "rs7",
       el: { status: ref("status"), speed: ref("speed"), phone: ref("phone"), park: ref("park") },
       v: 0, heading: Math.PI, gate: "waiting", scanAt: 0, entered: false, target: null, arrived: false,
       level: 0, view: -1, ramp: null, lodAt: 0, parking: false,
     };
     ref("restart").onclick = () => this.resetDrive();
+    ref("car").onchange = (e) => { this.setDriveCar(e.target.value); e.target.blur(); }; // tastet kthehen te timoni
+    let saved = null;
+    try { saved = localStorage.getItem("pi_drive_car"); } catch { /* pa ruajtje */ }
+    if (saved && saved !== "rs7" && DRIVE_CARS[saved]) this.setDriveCar(saved);
     ref("phone").onclick = () => this.showPhone();
     ref("park").onclick = async () => {
       const d = this.drive;
@@ -1869,6 +1919,27 @@ export class ParkingScene {
         if (!this.disposed) d.el.park.disabled = false;
       }
     };
+  }
+
+  // Ndërron veturën që vozitet; pozicioni dhe rruga nuk preken.
+  async setDriveCar(id) {
+    const d = this.drive;
+    d.model = id;
+    d.hud.querySelector('[data-r="car"]').value = id;
+    try { localStorage.setItem("pi_drive_car", id); } catch { /* pa ruajtje */ }
+    let next = null;
+    try { next = id === "rs7" ? (this.carAssets && heroCar(this.carAssets, 3)) : (await loadDriveModel(id)).clone(true); }
+    catch (e) { console.warn("Modeli i veturës s'u ngarkua:", id, e.message); }
+    if (this.disposed || d.model !== id) return;
+    if (!next) {                                 // mbetet vetura që është tani
+      if (id !== "rs7") { d.model = "rs7"; d.hud.querySelector('[data-r="car"]').value = "rs7"; }
+      return;
+    }
+    // pa pasqyrim mjedisi boja metalike e këtyre modeleve del e zezë
+    if (id !== "rs7") next.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) useEnv(this.renderer, m, 1.3); });
+    d.car.clear();
+    d.car.add(next);
+    this.dirty = true; this.shadowDirty = true;
   }
 
   resetDrive() {
@@ -2157,8 +2228,10 @@ export class ParkingScene {
     for (const s of this.spots.values()) if (s.pin) { s.pin.ring.material.dispose(); s.pin.glow.material.dispose(); }
     // Lirohen vetëm burimet e KËSAJ skene; "kit"-et dhe modeli i veturës mbeten
     // gati për parkingun tjetër (WebGL-i është i përbashkët).
-    for (const x of this.owned) x.dispose?.();
-    this.owned.length = 0;
+    // Nëse shader-at po përpilohen ende, materialet lirohen sapo të mbarojë
+    // përpilimi (three.js i kontrollon deri atëherë).
+    const free = () => { for (const x of this.owned) x.dispose?.(); this.owned.length = 0; };
+    if (this.compiling) this.compiling.then(free); else free();
     this.renderer.renderLists.dispose();
     this.drive?.hud.remove();
     this.drive?.phone.remove();

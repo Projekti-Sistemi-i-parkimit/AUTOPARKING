@@ -26,6 +26,7 @@ const UI = (window.UI = {
     const d = new Date(typeof s === "number" ? s : s.includes("T") ? s : s + "Z");
     if (isNaN(d)) return UI.esc(s);
     const p = (n) => String(n).padStart(2, "0");
+    if (I18n.lang === "en") return `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}`;
     return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
   },
 

@@ -22,7 +22,7 @@ echo.
 rem --- 1. Kontrollo Node.js -----------------------------------
 where node >nul 2>nul
 if errorlevel 1 (
-    echo  [GABIM] Node.js nuk u gjet. Instaloje Node.js 20+ nga https://nodejs.org
+    echo  [GABIM] Node.js nuk u gjet. Instaloje Node.js 22+ nga https://nodejs.org
     pause
     exit /b 1
 )

@@ -86,7 +86,9 @@ try {
 
 let adminServer = null;
 
-const server = app.listen(config.port, () => {
+// Lokalisht vetëm ky kompjuter; në Render (RENDER=true) porta duhet të jetë e hapur.
+const publicBind = process.env.PUBLIC_BIND || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
+const server = app.listen(config.port, publicBind, () => {
   console.log("\n✔ AutoParking po punon");
   console.log(`  Faqja kryesore:     ${PUBLIC_URL}`);
 

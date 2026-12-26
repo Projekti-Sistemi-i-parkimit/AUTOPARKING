@@ -10,17 +10,23 @@
 <link rel="stylesheet" href="css/styles.css" />
 <link rel="stylesheet" href="css/parksmart.css" />
 <link rel="stylesheet" href="css/admin.css" />
+<link rel="stylesheet" href="css/final.css" />
 </head>
 <body class="admin-app">
 
 <!-- Hyrja: e vetmja gjë që shihet pa u kyçur -->
 <section class="login-screen" id="loginScreen" hidden></section>
 
+<div class="lang-switch login-lang" role="group" aria-label="Gjuha / Language" translate="no">
+  <button type="button" data-lang="sq" title="Shqip">SQ</button>
+  <button type="button" data-lang="en" title="English">EN</button>
+</div>
+
 <!-- Paneli: shfaqet vetëm pas kyçjes -->
 <div id="adminShell" hidden>
   <aside class="side" id="side">
     <a class="brand" href="#/overview">
-      <span class="brand-ring">P</span>
+      <img class="brand-logo" src="assets/logo.png" alt="" width="46" height="46">
       <span class="brand-text"><b>AutoParking</b><small>Paneli i adminit</small></span>
     </a>
 
@@ -49,7 +55,11 @@
           <span class="live-dot"></span><span id="liveText">Duke u lidhur…</span>
         </span>
         <span class="demo-chip" id="demoChip" hidden title="Të dhënat e sensorëve janë të simuluara">⚠ DEMO</span>
-        <div class="theme-switch" role="group" aria-label="Tema">
+        <div class="lang-switch" role="group" aria-label="Gjuha / Language" translate="no">
+        <button type="button" data-lang="sq" title="Shqip">SQ</button>
+        <button type="button" data-lang="en" title="English">EN</button>
+      </div>
+      <div class="theme-switch" role="group" aria-label="Tema">
           <button id="themeDark" class="theme-btn" title="Tema e errët">🌙</button>
           <button id="themeGlass" class="theme-btn" title="Tema e çelët">☀</button>
         </div>
@@ -67,6 +77,8 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="vendor/qrcode.min.js"></script>
+<script src="js/i18n-en.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/api-admin.js"></script>
 <script src="js/lots.js"></script>
