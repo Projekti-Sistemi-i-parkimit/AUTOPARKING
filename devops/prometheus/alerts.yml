@@ -7,14 +7,14 @@ groups:
   - name: parkimi-availability
     rules:
       - alert: BackendOffline
-        expr: up{job="parkimi-backend"} == 0
+        expr: up{job="parkimi-render"} == 0
         for: 1m
         labels:
           severity: critical
           category: availability
         annotations:
-          summary: "Backend-i lokal është offline"
-          description: "Prometheus nuk e skrapon dot backend-in (kontejneri parkimi-backend) prej 1 minute."
+          summary: "Backend-i online është offline"
+          description: "Prometheus nuk e skrapon dot backend-in (autoparking.onrender.com) prej 1 minute."
 
       - alert: DatabaseUnavailable
         expr: parkimi_db_up == 0

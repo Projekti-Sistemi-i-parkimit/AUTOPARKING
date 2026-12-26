@@ -62,7 +62,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spots_total{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "parkimi_spots_total{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -131,7 +131,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spot_status{job=\"parkimi-backend\",sector=\"C\",status=\"free\"}",
+          "expr": "parkimi_spot_status{job=\"parkimi-render\",sector=\"C\",status=\"free\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -199,7 +199,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spot_status{job=\"parkimi-backend\",sector=\"C\",status=\"occupied\"}",
+          "expr": "parkimi_spot_status{job=\"parkimi-render\",sector=\"C\",status=\"occupied\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -268,7 +268,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_reservations_active{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "parkimi_reservations_active{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -337,7 +337,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_parking_sessions_active{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "parkimi_parking_sessions_active{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -406,7 +406,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "100 * parkimi_spot_status{job=\"parkimi-backend\",sector=\"C\",status=\"occupied\"} / parkimi_spots_total{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "100 * parkimi_spot_status{job=\"parkimi-render\",sector=\"C\",status=\"occupied\"} / ignoring(status) parkimi_spots_total{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -472,7 +472,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spot_status{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "parkimi_spot_status{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
@@ -596,7 +596,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_reservations_active{job=\"parkimi-backend\",sector=\"C\"}",
+          "expr": "parkimi_reservations_active{job=\"parkimi-render\",sector=\"C\"}",
           "legendFormat": "Rezervime aktive",
           "refId": "A"
         }

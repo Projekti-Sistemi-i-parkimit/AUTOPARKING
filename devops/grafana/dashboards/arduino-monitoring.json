@@ -62,7 +62,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "count(parkimi_sensor_last_reading_age_seconds{job=\"parkimi-backend\"} <= 45) or vector(0)",
+          "expr": "count(parkimi_sensor_last_reading_age_seconds{job=\"parkimi-render\"} <= 45) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "count(parkimi_sensor_last_reading_age_seconds{job=\"parkimi-backend\"} > 45) or vector(0)",
+          "expr": "count(parkimi_sensor_last_reading_age_seconds{job=\"parkimi-render\"} > 45) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -198,7 +198,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_readings_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_readings_total{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -267,7 +267,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_faults_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_faults_total{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -335,7 +335,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "rate(parkimi_sensor_readings_total{job=\"parkimi-backend\"}[15m]) * 60",
+          "expr": "rate(parkimi_sensor_readings_total{job=\"parkimi-render\"}[15m]) * 60",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -405,7 +405,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_last_reading_age_seconds{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_last_reading_age_seconds{job=\"parkimi-render\"}",
           "legendFormat": "{{spot}}",
           "refId": "A"
         }
@@ -484,7 +484,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_distance_cm{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_distance_cm{job=\"parkimi-render\"}",
           "legendFormat": "{{spot}}",
           "refId": "A"
         }
@@ -562,7 +562,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "rate(parkimi_sensor_readings_total{job=\"parkimi-backend\"}[5m])",
+          "expr": "rate(parkimi_sensor_readings_total{job=\"parkimi-render\"}[5m])",
           "legendFormat": "matje/s",
           "refId": "A"
         }
@@ -657,7 +657,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_sensor_last_reading_age_seconds{job=\"parkimi-backend\"}",
+          "expr": "parkimi_sensor_last_reading_age_seconds{job=\"parkimi-render\"}",
           "refId": "A",
           "instant": true,
           "format": "table"

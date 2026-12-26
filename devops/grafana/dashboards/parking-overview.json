@@ -61,7 +61,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_spots_total{job=\"parkimi-backend\"})",
+          "expr": "sum(parkimi_spots_total{job=\"parkimi-render\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_spot_status{job=\"parkimi-backend\",status=\"free\"})",
+          "expr": "sum(parkimi_spot_status{job=\"parkimi-render\",status=\"free\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -198,7 +198,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_spot_status{job=\"parkimi-backend\",status=\"occupied\"})",
+          "expr": "sum(parkimi_spot_status{job=\"parkimi-render\",status=\"occupied\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -267,7 +267,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_spot_status{job=\"parkimi-backend\",status=\"unknown\"})",
+          "expr": "sum(parkimi_spot_status{job=\"parkimi-render\",status=\"unknown\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -335,7 +335,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_parking_sessions_active{job=\"parkimi-backend\"})",
+          "expr": "sum(parkimi_parking_sessions_active{job=\"parkimi-render\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -404,7 +404,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_barrier_state{job=\"parkimi-backend\",status=\"open\"}",
+          "expr": "parkimi_barrier_state{job=\"parkimi-render\",status=\"open\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -486,7 +486,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "100 * sum(parkimi_spot_status{job=\"parkimi-backend\",status=\"occupied\"}) / sum(parkimi_spots_total{job=\"parkimi-backend\"})",
+          "expr": "100 * sum(parkimi_spot_status{job=\"parkimi-render\",status=\"occupied\"}) / sum(parkimi_spots_total{job=\"parkimi-render\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -552,7 +552,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum by(status) (parkimi_spot_status{job=\"parkimi-backend\"})",
+          "expr": "sum by(status) (parkimi_spot_status{job=\"parkimi-render\"})",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
@@ -656,7 +656,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spot_status{job=\"parkimi-backend\",status=\"free\"}",
+          "expr": "parkimi_spot_status{job=\"parkimi-render\",status=\"free\"}",
           "legendFormat": "Sektori {{sector}}",
           "refId": "A"
         }
@@ -724,7 +724,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_spot_status{job=\"parkimi-backend\",status=\"occupied\"}",
+          "expr": "parkimi_spot_status{job=\"parkimi-render\",status=\"occupied\"}",
           "legendFormat": "Sektori {{sector}}",
           "refId": "A"
         }
@@ -802,7 +802,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_gate_events_total{job=\"parkimi-backend\"}[1h])",
+          "expr": "increase(parkimi_gate_events_total{job=\"parkimi-render\"}[1h])",
           "legendFormat": "{{type}}",
           "refId": "A"
         }

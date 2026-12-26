@@ -11,13 +11,6 @@ rule_files:
   - /etc/prometheus/alerts.yml
 
 scrape_configs:
-  # Metrikat nga backend-i lokal në Docker Compose
-  - job_name: "parkimi-backend"
-    metrics_path: /metrics
-    static_configs:
-      - targets:
-          - "backend:3000"
-
   # Metrikat nga backend-i në Render
   - job_name: "parkimi-render"
     metrics_path: /metrics

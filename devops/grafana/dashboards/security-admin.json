@@ -61,7 +61,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_admin_sessions_active{job=\"parkimi-backend\"}",
+          "expr": "parkimi_admin_sessions_active{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_admin_users_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_admin_users_total{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -199,7 +199,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-backend\",action=\"login_failed\"}[24h])",
+          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-render\",action=\"login_failed\"}[24h])",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -268,7 +268,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-backend\",action=\"login\"}[24h])",
+          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-render\",action=\"login\"}[24h])",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -338,7 +338,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_visitor_tokens_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_visitor_tokens_total{job=\"parkimi-render\"}",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -407,7 +407,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-backend\",action=~\"login|login_failed\"}[1h])",
+          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-render\",action=~\"login|login_failed\"}[1h])",
           "legendFormat": "{{action}}",
           "refId": "A"
         }
@@ -517,7 +517,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-backend\",action!~\"login|login_failed\"}[1h])",
+          "expr": "increase(parkimi_audit_events_total{job=\"parkimi-render\",action!~\"login|login_failed\"}[1h])",
           "legendFormat": "{{action}}",
           "refId": "A"
         }
@@ -596,7 +596,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_audit_events_total{job=\"parkimi-backend\"}",
+          "expr": "parkimi_audit_events_total{job=\"parkimi-render\"}",
           "refId": "A",
           "instant": true,
           "format": "table"
@@ -651,7 +651,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_admin_sessions_active{job=\"parkimi-backend\"}",
+          "expr": "parkimi_admin_sessions_active{job=\"parkimi-render\"}",
           "legendFormat": "sesione",
           "refId": "A"
         }

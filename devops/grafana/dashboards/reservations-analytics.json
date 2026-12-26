@@ -61,7 +61,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "sum(parkimi_reservations_active{job=\"parkimi-backend\"})",
+          "expr": "sum(parkimi_reservations_active{job=\"parkimi-render\"})",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -130,7 +130,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_reservation_requests_total{job=\"parkimi-backend\",outcome=\"ok\"}[24h])",
+          "expr": "increase(parkimi_reservation_requests_total{job=\"parkimi-render\",outcome=\"ok\"}[24h])",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -199,7 +199,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "increase(parkimi_reservation_requests_total{job=\"parkimi-backend\",outcome=\"error\"}[24h])",
+          "expr": "increase(parkimi_reservation_requests_total{job=\"parkimi-render\",outcome=\"error\"}[24h])",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -268,7 +268,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "100 * increase(parkimi_reservation_requests_total{job=\"parkimi-backend\",outcome=\"ok\"}[24h]) / clamp_min(increase(parkimi_reservation_requests_total{job=\"parkimi-backend\"}[24h]), 1)",
+          "expr": "100 * increase(parkimi_reservation_requests_total{job=\"parkimi-render\",outcome=\"ok\"}[24h]) / clamp_min(increase(parkimi_reservation_requests_total{job=\"parkimi-render\"}[24h]), 1)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -337,7 +337,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_reservations_active{job=\"parkimi-backend\"}",
+          "expr": "parkimi_reservations_active{job=\"parkimi-render\"}",
           "legendFormat": "Sektori {{sector}}",
           "refId": "A"
         }
@@ -395,7 +395,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "parkimi_reservations_active{job=\"parkimi-backend\"}",
+          "expr": "parkimi_reservations_active{job=\"parkimi-render\"}",
           "legendFormat": "Sektori {{sector}}",
           "refId": "A"
         }
@@ -474,7 +474,7 @@
             "type": "prometheus",
             "uid": "parkimi-prometheus"
           },
-          "expr": "rate(parkimi_reservation_requests_total{job=\"parkimi-backend\"}[15m]) * 60",
+          "expr": "rate(parkimi_reservation_requests_total{job=\"parkimi-render\"}[15m]) * 60",
           "legendFormat": "{{outcome}}/min",
           "refId": "A"
         }
