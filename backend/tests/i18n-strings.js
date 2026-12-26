@@ -32,7 +32,7 @@ function collect() {
   for (const dir of DIRS) for (const name of fs.readdirSync(path.join(ROOT, dir))) {
     if (!name.endsWith(".js") || SKIP.test(name)) continue;
     const src = fs.readFileSync(path.join(ROOT, dir, name), "utf8");
-    const ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: /^import /m.test(src) ? "module" : "script", locations: true });
+    const ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: /^(import|export) /m.test(src) ? "module" : "script", locations: true });
     const at = (n) => `${name}:${n.loc.start.line}`;
     walk.simple(ast, {
       Literal(n) { if (typeof n.value === "string") add(at(n), n.value); },

@@ -9,10 +9,10 @@ const { I18n, dictionary } = loadI18n("en");
 
 test("çdo tekst shqip i kodit ka përkthim anglisht", () => {
   // Mesazhe vetëm për konsolën ose shembuj teknikë
-  const ignore = /^(Pamja 3D s'u ngarkua:|Modeli 3D i veturës s'u ngarkua — .*|Modeli i veturës s'u ngarkua:|[23] = .*)$/;
+  const ignore = /^(Trungjet dhe degët|Kurorat dhe shkurret|Gjethet|Barishtet dekorative|Toka e mbjellë|Lulet|Pamja 3D s'u ngarkua:|Modeli 3D i veturës s'u ngarkua — .*|Modeli i veturës s'u ngarkua:|[23] = .*)$/;
   const albanian = /[ëçËÇ]|\b(vend|vendi|vende|kati|nga|deri|dhe|pa|veturat?|parkimi|rezervim\w*|fatura?|targa|hap|mbyll|kthehu|shiko)\b/i;
   const missing = [...collect()].filter(([s]) => albanian.test(s) && dictionary[s] === undefined && !ignore.test(s)
-    && !/\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(s) && !/^[a-z0-9_./#-]+$/.test(s) && !/UI\.toast/.test(s));
+    && !/\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(s) && !/^[a-z0-9_./#-]+$/.test(s) && !/UI\.toast|gl_FragColor/.test(s));
   assert.deepEqual(missing.map(([s, where]) => `${where}: ${s}`), []);
 });
 

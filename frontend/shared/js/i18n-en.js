@@ -90,6 +90,7 @@ window.I18N_EN = {
   "Gjendja live e çdo vendi — e gjelbër i lirë, e kuqe i zënë. Kliko një vend për rrugën ose për ta rezervuar. Zgjidh pamjen 3D ose 2D.": "Live status of every spot — green is free, red is occupied. Click a spot for its route or to reserve it. Choose the 3D, 2D or list view.",
   "↑ Kati {0}": "↑ Floor {0}", "↓ Kati {0}": "↓ Floor {0}", "nga Kati {0}": "from Floor {0}", "RAMPA": "RAMP", "RAMPA ↑ KATI {0}": "RAMP ↑ FLOOR {0}", "· hyrja nga rampa": "· entry via the ramp",
   "I zënë · vend i rezervuar": "Occupied · reserved spot", "ASHENSOR": "LIFT", "HYRJA": "ENTRY", "DALJA": "EXIT", "▲ HYRJA": "▲ ENTRY", "▲ DALJA": "▲ EXIT", "HYRJA ↑": "ENTRY ↑", "DALJA ↑": "EXIT ↑", "▲ HYRJA · DALJA ▼": "▲ ENTRY · EXIT ▼",
+  "P • PARKINGU I SUPERMARKETIT": "P • SUPERMARKET PARKING", "P PARKSMART · HYRJA": "P PARKSMART · ENTRANCE", "HYRJA E KLIENTËVE": "CUSTOMER ENTRANCE",
   "LCD e maketës": "Model's LCD", "Zmadhimi i hartës": "Map zoom", "Zmadho": "Zoom in", "Zvogëlo": "Zoom out", "Përshtat në ekran": "Fit to screen",
   "Asnjë vend nuk përputhet me filtrat.": "No spot matches the filters.",
 

@@ -38,6 +38,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import { buildSite, siteMaterials } from "./site3d.js";
+
 const G = window.ParkGeo;
 const LOTS = window.LOTS;
 const Lcd = window.ParkLcd;
@@ -45,12 +47,22 @@ const H = G.LEVEL_H;
 const T = window.I18n ? window.I18n.t : (s) => s; // tekstet e vizatuara në canvas
 
 const COLORS = { free: 0x20dc9a, occupied: 0xff5368, reserved: 0xffbd4a, unknown: 0x7d8aa0, mine: 0x2bb8ff };
-const PAINTS = [0xf2f4f7, 0xb5302a, 0x25324d, 0x2e7fd6, 0x8d99a6, 0x15181d, 0xd0a11a, 0x2f7a49];
+const PAINTS = [0xe9ebee, 0xa3221f, 0x1c2f52, 0x1f63b0, 0x9aa3ad, 0x24272c, 0x5c6670, 0x6e1f24];
+// Veturat e parkuara: gjashtë modele të ParkSmart3D (versionet e lehta).
+//   paint = materialet e karrocerisë që marrin ngjyrë; flip = modeli shikon nga prapa
+const FLEET = [
+  { file: "bmw_m8", paint: null, flip: true },
+  { file: "2018_audi", paint: /^CarPaint$/ },
+  { file: "sports_car", paint: null },
+  { file: "2023_audi", paint: /^CarPaint$/ },
+  { file: "1983_audi", paint: /^body(_2)?$/ },
+  { file: "audi_r8", paint: /^body$/ },
+];
 const CAR_MODEL = "assets/models/cars/audi_rs7.glb";
 // Veturat që mund të zgjidhen te «Vozit» (modelet e ParkSmart3D). E para është
 // modeli i veturave të parkuara; të tjerat ngarkohen vetëm kur zgjidhen.
 const DRIVE_CARS = { rs7: "Audi RS7", audi_r8: "Audi R8", "2018_audi": "Audi 2018", bmw_m8: "BMW M8", sports_car: "Sport" };
-const GLB_MAX = 48;        // sa vetura (më të afërtat) vizatohen me modelin e detajuar
+const GLB_MAX = 200;       // sa vetura (më të afërtat) vizatohen me modelin e detajuar
 const DRIVE_VMAX = 9;      // m/s
 
 // Cilësia përshtatet vetë me pajisjen (shih ParkingScene.measure): kur kuadrot
@@ -202,6 +214,13 @@ function surface(renderer, low, kind, bump = false) {
   return t;
 }
 
+// Formë e sheshtë në dysheme nga pikat [x, z]
+function roadArrow(points) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+}
+function tiled(map, n) { const t = map.clone(); t.repeat.set(n, n); return t; }
+
 function getKit(renderer, kind, low) {
   const id = `${kind}|${low ? 1 : 0}`;
   if (KITS.has(id)) return KITS.get(id);
@@ -211,7 +230,9 @@ function getKit(renderer, kind, low) {
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const basic = (o) => new THREE.MeshBasicMaterial(o);
   const mat = {
-    ground: std({ map: surface(renderer, low, ground), bumpMap: surface(renderer, low, ground, true), bumpScale: 0.035, roughness: outdoor ? 0.94 : 0.7, metalness: 0.02 }),
+    ground: kind === "physical"
+      ? std({ map: surface(renderer, low, ground), bumpMap: surface(renderer, low, ground, true), bumpScale: 0.035, roughness: 0.7, metalness: 0.02 })
+      : std({ map: tiled(outdoor ? siteMaterials().asphalt.map : kind === "indoor" ? siteMaterials().terrazzo.map : siteMaterials().slab.map, 8), roughness: outdoor ? 0.95 : 0.78 }),
     wall: std({ map: surface(renderer, low, "wall"), color: 0xdcd8d0, roughness: 0.86 }),
     column: std({ color: 0xc6c8c7, roughness: 0.65, metalness: 0.12 }),
     yellow: std({ color: 0xe3b52e, roughness: 0.65 }),
@@ -229,11 +250,15 @@ function getKit(renderer, kind, low) {
     glass: std({ color: 0x4aa8ff, transparent: true, opacity: 0.22, roughness: 0.2, metalness: 0.1, depthWrite: false }),
     // Vendet: një material, ngjyra për çdo vend vjen nga instanceColor. Pa
     // ndriçim dhe pa "tone mapping": ngjyra e gjendjes del e pastër kudo.
-    platform: basic({ color: 0xffffff, transparent: true, opacity: 0.46, depthWrite: false, toneMapped: false }),
+    platform: basic({ color: 0xffffff, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }),
     // Veturat e thjeshta (edhe këto me instanceColor për karrocerinë)
     carPaint: std({ color: 0xffffff, roughness: 0.34, metalness: low ? 0.15 : 0.4 }),
     carDark: std({ color: 0x14171c, roughness: 0.55, metalness: 0.2 }),
     carLight: std({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 1.2 }),
+    // Flota: ngjyrat e modeleve janë te kulmet, ngjyra e bojës te instanceColor
+    fleetPaint: std({ color: 0xffffff, vertexColors: true, roughness: 0.3, metalness: 0.35 }),
+    fleetRest: std({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.25 }),
+    fleetGlass: std({ color: 0x0c1522, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.9 }),
     // Vetëm hije: s'vizaton asgjë në kuadër, por hedh hijen e veturës
     shadowOnly: basic({ colorWrite: false, depthWrite: false }),
     pin: basic({ color: COLORS.mine, depthTest: false, transparent: true }),
@@ -243,6 +268,7 @@ function getKit(renderer, kind, low) {
     mat.rampDeck = mat.ground.clone(); mat.rampDeck.side = THREE.DoubleSide;
     mat.rampWall = mat.wall.clone(); mat.rampWall.side = THREE.DoubleSide;
   }
+  if (!low) { useEnv(renderer, mat.fleetPaint, 1); useEnv(renderer, mat.fleetRest, 0.7); useEnv(renderer, mat.fleetGlass, 1.4); }
   if (!low) useEnv(renderer, mat.carPaint, 0.85);   // pasqyrim i lehtë mbi bojë
 
   const W = G.SPOT_W, D = G.SPOT_D;
@@ -272,14 +298,13 @@ function getKit(renderer, kind, low) {
     ]),
     carLights: mergeGeometries([bx(0.42, 0.14, 0.1, -0.62, 0.66, 2.16), bx(0.42, 0.14, 0.1, 0.62, 0.66, 2.16)]),
     carShadow: bx(1.8, 1.15, 4.3, 0, 0.7, 0),
-    arrow: (() => {
-      // Forma vizatohet me majën te -Y, që pas shtrirjes në dysheme
-      // (rrotullim -90° rreth X) maja të shohë nga +Z dhe faqja nga lart.
-      const s = new THREE.Shape();
-      s.moveTo(0, -0.75); s.lineTo(0.62, 0.25); s.lineTo(0.2, 0.25); s.lineTo(0.2, 0.75);
-      s.lineTo(-0.2, 0.75); s.lineTo(-0.2, 0.25); s.lineTo(-0.62, 0.25); s.closePath();
-      return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
-    })(),
+    // Shigjetat e rrugës, me përmasat e atyre të vërteta (4 m, të holla).
+    // Maja shikon nga +Z; te `turn` dega kthehet djathtas.
+    arrow: roadArrow([[-0.09, -2], [0.09, -2], [0.09, 0.55], [0.4, 0.55], [0, 2], [-0.4, 0.55], [-0.09, 0.55]]),
+    turn: mergeGeometries([
+      roadArrow([[-0.09, -2], [0.09, -2], [0.09, 0.75], [0.36, 0.75], [0, 2], [-0.36, 0.75], [-0.09, 0.75]]),
+      roadArrow([[-0.09, -1.1], [-0.09, -0.86], [-0.62, -0.42], [-0.62, -0.08], [-1.25, -0.6], [-0.62, -1.06], [-0.62, -0.72]]),
+    ]),
     cone: new THREE.ConeGeometry(0.4, 0.9, 10),
     pinHead: new THREE.SphereGeometry(0.55, 18, 14),
     pinTip: new THREE.ConeGeometry(0.42, 0.95, 16).rotateX(Math.PI),
@@ -442,6 +467,86 @@ function loadDriveModel(id) {
   return driveModels.get(id);
 }
 
+/* ---------- Flota e parkuar ----------
+   Çdo model ka 6–40 materiale me tekstura. Këtu ngjyrat e tyre shkruhen te
+   kulmet dhe modeli mbetet me tre pjesë (bojë, detaje, xham): kështu të gjitha
+   veturat e një kati vizatohen me pak thirrje, pa humbur pamjen. */
+let fleetPromise = null;
+function loadFleet() {
+  if (!fleetPromise) {
+    fleetPromise = (async () => {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import("three/addons/loaders/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      const models = await Promise.all(FLEET.map(async (spec) => {
+        try { return bakeCar((await loader.loadAsync(`assets/models/cars/parked/${spec.file}.glb`)).scene, spec); }
+        catch (e) { console.warn("Modeli i veturës s'u ngarkua:", spec.file, e.message); return null; }
+      }));
+      const ok = models.filter(Boolean);
+      if (!ok.length) throw new Error("no car model loaded");
+      return ok;
+    })();
+    fleetPromise.catch(() => { fleetPromise = null; });   // provo sërish herën tjetër
+  }
+  return fleetPromise;
+}
+
+function bakeCar(scene, spec) {
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  const side = size.x > size.z, k = Math.min(2.15 / (side ? size.z : size.x), 4.5 / (side ? size.x : size.z));
+  const place = new THREE.Matrix4().makeScale(k, k, k)
+    .multiply(new THREE.Matrix4().makeRotationY((side ? Math.PI / 2 : 0) + (spec.flip ? Math.PI : 0)))
+    .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -box.min.y, -mid.z));
+  const pixels = new Map();
+  const read = (map) => {
+    if (!pixels.has(map)) {
+      const w = Math.min(128, map.image.width), h = Math.min(128, map.image.height);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(map.image, 0, 0, w, h);
+      pixels.set(map, { w, h, d: g.getImageData(0, 0, w, h).data });
+    }
+    return pixels.get(map);
+  };
+  const parts = { paint: [], rest: [], glass: [] };
+  const uv = new THREE.Vector2(), color = new THREE.Color();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material, name = m.name || "", paint = !!spec.paint?.test(name);
+    let into = parts.rest;
+    if (m.transparent) { if (!/glass|window/i.test(name) && m.map) return; into = parts.glass; }   // stemat e tejdukshme s'duken nga larg
+    else if (paint) into = parts.paint;
+    const a = o.geometry.attributes, count = a.position.count;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", plainAttribute(a.position));
+    if (a.normal) g.setAttribute("normal", plainAttribute(a.normal));
+    g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : Array.from({ length: count }, (_, i) => i));
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(place, o.matrixWorld));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const colors = new Float32Array(count * 3);
+    const img = m.map && a.uv && !paint ? read(m.map) : null;
+    if (img) m.map.updateMatrix();
+    for (let i = 0; i < count; i++) {
+      if (paint) color.setRGB(1, 1, 1);
+      else color.copy(m.color);
+      if (img) {
+        uv.set(a.uv.getX(i), a.uv.getY(i)).applyMatrix3(m.map.matrix);
+        const x = Math.min(img.w - 1, Math.floor((uv.x - Math.floor(uv.x)) * img.w)), y = Math.min(img.h - 1, Math.floor((uv.y - Math.floor(uv.y)) * img.h));
+        const q = (y * img.w + x) * 4;
+        color.multiply(new THREE.Color().setRGB(img.d[q] / 255, img.d[q + 1] / 255, img.d[q + 2] / 255, THREE.SRGBColorSpace));
+      }
+      colors.set([Math.max(0.012, color.r), Math.max(0.012, color.g), Math.max(0.014, color.b)], i * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    into.push(g);
+  });
+  const out = { file: spec.file };
+  for (const id in parts) { out[id] = parts[id].length ? mergeGeometries(parts[id], false) : null; parts[id].forEach((g) => g.dispose()); }
+  for (const map of pixels.keys()) map.dispose();
+  return out;
+}
+
 // Kopje e plotë e modelit (me brendësi) për veturën që vozitet.
 function heroCar(assets, paint) {
   const m = assets.wrap.clone(true);
@@ -506,6 +611,38 @@ function fitCamera(camera, pts, dir, margin) {
   return new THREE.Vector3().addScaledVector(r, c[0]).addScaledVector(u, c[1]).addScaledVector(dir, d);
 }
 
+// Shirit në dysheme përgjatë segmenteve [{a, b, len, start}], me kthesa të buta.
+//   aDist = metra nga fillimi · aSide = −1 (buza e majtë) … +1 (e djathta)
+function ribbon(segs, half = 0.62) {
+  const path = [];
+  const push = (p, d) => path.push({ p, d });
+  push(segs[0].a.clone(), segs[0].start);
+  segs.forEach((g, i) => {
+    const next = segs[i + 1], end = g.start + g.len;
+    if (!next) { push(g.b.clone(), end); return; }
+    const cutLen = Math.min(2.2, g.len / 2, next.len / 2);
+    const from = g.b.clone().lerp(g.a, cutLen / g.len), to = g.b.clone().lerp(next.b, cutLen / next.len);
+    for (let j = 0; j <= 8; j++) {
+      const t = j / 8, u = 1 - t;
+      push(new THREE.Vector3().addScaledVector(from, u * u).addScaledVector(g.b, 2 * u * t).addScaledVector(to, t * t), end - cutLen + 2 * cutLen * t);
+    }
+  });
+  const pos = [], dist = [], side = [], idx = [], dir = new THREE.Vector3();
+  path.forEach(({ p, d }, i) => {
+    dir.subVectors(path[Math.min(path.length - 1, i + 1)].p, path[Math.max(0, i - 1)].p).setY(0).normalize();
+    for (const e of [-1, 1]) { pos.push(p.x - dir.z * half * e, p.y, p.z + dir.x * half * e); dist.push(d); side.push(e); }
+    if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aDist", new THREE.Float32BufferAttribute(dist, 1));
+  g.setAttribute("aSide", new THREE.Float32BufferAttribute(side, 1));
+  g.setIndex(idx);
+  const flat = g.toNonIndexed();
+  g.dispose();
+  return flat;
+}
+
 export class ParkingScene {
   constructor(el, opts = {}) {
     if (activeScene) activeScene.dispose();   // kanavaca është e përbashkët — vetëm një skenë njëherësh
@@ -567,6 +704,7 @@ export class ParkingScene {
       for (const fn of this.tickers) fn(dt, t);
       if (this.dirty || this.tickers.size || this.drive?.on) {
         if (this.shadowDirty || this.drive?.on) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
+        this.syncSite();
         this.renderer.render(this.scene, this.camera);
         this.dirty = false;
         this.measure(raw);
@@ -600,7 +738,7 @@ export class ParkingScene {
     const w = Math.max(1, this.el.clientWidth), h = Math.max(1, this.el.clientHeight);
     const outdoor = this.lot.kind === "outdoor";
     this.scene = new THREE.Scene();
-    const bg = outdoor ? 0x83b6e5 : 0x0d1728;
+    const bg = { outdoor: 0xb4cfe1, building: 0x263a4e, indoor: 0x111b2a }[this.lot.kind] ?? 0x0d1728;
     this.scene.background = new THREE.Color(bg);
     this.span = Math.max(this.dims.halfW + (this.ramp ? 5 : 0), this.dims.halfD * 1.25);
     this.scene.fog = new THREE.Fog(bg, this.span * 3.2, this.span * 9);
@@ -623,8 +761,8 @@ export class ParkingScene {
     c.addEventListener("end", () => this.layoutCars());           // modelet e detajuara pranë kamerës
 
     // Ndriçimi
-    this.scene.add(new THREE.HemisphereLight(0xe7efff, 0x77736b, outdoor ? 1.3 : 1.05));
-    const sun = new THREE.DirectionalLight(0xfff2dc, outdoor ? 3.1 : 2.5);
+    this.scene.add(new THREE.HemisphereLight(0xe7efff, outdoor ? 0x8c9078 : 0x77736b, outdoor ? 1.7 : 1.45));
+    const sun = new THREE.DirectionalLight(0xfff2dc, outdoor ? 2.4 : 2.1);
     // dielli nga majtas-përpara: hijet bien djathtas veturave dhe shihen nga kamera
     sun.position.set(-this.span * 0.6, this.span * 1.2 + 10, this.span * 0.5);
     if (!this.low) {
@@ -702,59 +840,31 @@ export class ParkingScene {
       this.buildFloor(g, b, i);
       b.flush(g, this.own);
     }
-    const { halfW, halfD, spineX, entryZ, coreX } = this.dims;
+    const { spineX, entryZ } = this.dims;
     const root = this.scene;
     const rb = new Batch();
 
     // Sheshi i hyrjes para barrierës
-    rb.box(M.ground, 9, 0.5, 11, spineX, -0.3, entryZ + 5.5);
-    this.sign(root, 5.2, 1.5, 512, 148, (c, w, h) => {
-      c.fillStyle = "#f5c84b"; c.font = "bold 110px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+    if (lot.kind === "physical") rb.box(M.ground, 9, 0.5, 11, spineX, -0.3, entryZ + 5.5);
+    this.sign(root, 4.4, 1.27, 512, 148, (c, w, h) => {
+      c.fillStyle = "#f1f4f7"; c.font = "bold 110px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
       c.fillText(T("HYRJA"), w / 2, h / 2 + 6);
-    }, spineX, 0.02, entryZ + 7.2, { flat: true, transparent: true });
+    }, spineX + 2, 0.02, entryZ + 6.2, { flat: true, transparent: true });
 
-    if (lot.kind === "outdoor") {
-      // Lëndinë deri në horizont (mjegulla e shkrin me qiellin), pemë dhe shtylla ndriçimi
-      rb.box(M.grass, 1200, 0.3, 1200, 0, -0.52, 2);
-      const tree = (x, z, i) => {
-        rb.add(M.bark, new THREE.CylinderGeometry(0.23, 0.34, 3.2, 8).translate(x, 1.6, z), true);
-        for (let j = 0; j < (this.low ? 2 : 4); j++) {
-          const a = j * 2.4 + i;
-          rb.add(M.leaves[(i + j) % 3],
-            new THREE.IcosahedronGeometry(1.25 + (j % 2) * 0.35, 1).scale(1, 1.15, 1)
-              .translate(x + Math.cos(a) * 0.8, 3.6 + (j % 3) * 0.55, z + Math.sin(a) * 0.8), true);
-        }
-      };
-      let i = 0;
-      for (let z = -halfD - 3; z <= halfD + 1; z += 7.5) { tree(-halfW - 4, z, i++); tree(halfW + 4, z, i++); }
-      for (let x = -halfW + 4; x <= halfW - 2; x += 8) tree(x, -halfD - 4.5, i++);
-      for (const x of [-halfW - 0.4, halfW + 0.4]) for (let z = -halfD + 4; z <= halfD - 3; z += 12) {
-        rb.add(M.steel, new THREE.CylinderGeometry(0.065, 0.11, 5.5, 10).translate(x, 2.75, z));
-        rb.box(M.steel, 1.2, 0.12, 0.35, x + (x < 0 ? 0.5 : -0.5), 5.45, z);
-        rb.box(M.led, 0.65, 0.045, 0.25, x + (x < 0 ? 0.75 : -0.75), 5.36, z);
-      }
-      rb.flush(root, this.own);
-      return;
+    this.site = buildSite(this);                 // mjedisi i ParkSmart3D (js/site3d.js)
+
+    if (lot.kind !== "outdoor") {
+      const lamp = (x, y, z, power) => { const l = new THREE.PointLight(0xfff1db, power, this.span * 2.2); l.position.set(x, y, z); root.add(l); };
+      lamp(3, 6.5, 0, this.low ? 60 : 90);
+      lamp(spineX, 6.5, entryZ - 4, this.low ? 30 : 45);
     }
-
-    // Parkingjet e mbyllura: dritë e ngrohtë brenda
-    const lamp = (x, y, z, power) => { const l = new THREE.PointLight(0xfff1db, power, this.span * 2.2); l.position.set(x, y, z); root.add(l); };
-    lamp(3, 6.5, 0, this.low ? 60 : 90);
-    lamp(spineX, 6.5, entryZ - 4, this.low ? 30 : 45);
-
-    if (lot.kind === "building") {
-      const top = lot.floors * H;
-      // Çatia me kapakun e pusit të ashensorit (fshihet kur zgjidhet një kat)
-      this.roof = new THREE.Group();
-      const cap = new Batch();
-      cap.box(M.ground, halfW * 2 + 1, 0.5, halfD * 2 + 1, 0, top - 0.3, 0, true);
-      cap.box(M.glass, 2.6, 1.2, 3.2, coreX - 0.2, top + 0.55, 0);
-      cap.box(M.steel, 2.9, 0.3, 3.5, coreX - 0.2, top + 1.3, 0);
-      cap.flush(this.roof, this.own);
-      root.add(this.roof);
-      if (this.ramp) for (let L = 0; L < lot.floors - 1; L++) this.buildRamp(L);
-    }
+    if (this.ramp) for (let L = 0; L < lot.floors - 1; L++) this.buildRamp(L);
     rb.flush(root, this.own);
+  }
+
+  // Muret mes kamerës dhe vendeve fshihen; te vozitja shihen të gjitha.
+  syncSite() {
+    this.site?.view(this.camera.position, this.lot.kind === "building" ? this.topShown : 0, !!this.drive?.on);
   }
 
   // Rampa gjysmërrethore nga kati L te kati L+1 (jashtë anës së djathtë).
@@ -806,7 +916,7 @@ export class ParkingScene {
     b.flush(group, this.own);
     // tabela "RAMPA ↑ KATI n" te hyrja e rampës
     this.sign(group, 3.6, 0.95, 256, 68, (c, w, h) => {
-      c.fillStyle = "#0b2a55"; c.fillRect(0, 0, w, h);
+      c.fillStyle = "#194c74"; c.fillRect(0, 0, w, h);
       c.fillStyle = "#fff"; c.font = "bold 34px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
       c.fillText(T(`RAMPA ↑ KATI ${L + 2}`), w / 2, h / 2 + 2);
     }, halfW - 0.4, L * H + 3.2, r.zIn, { rotY: -Math.PI / 2 });
@@ -825,34 +935,31 @@ export class ParkingScene {
 
     b.box(M.ground, halfW * 2, 0.5, halfD * 2, 0, -0.3, 0);
 
-    // Vijat e rrugëve: vijë e ndërprerë + shigjeta drejtimi (sipas qarkullimit të katit)
-    const dash = (x, z, alongX) => b.box(M.laneMark, alongX ? 1.3 : 0.14, 0.02, alongX ? 0.14 : 1.3, x, 0.012, z);
-    const paintArrow = (x, z, rotY) =>
-      b.add(M.marking, this.geo.arrow.clone().scale(1.25, 1, 1.25).rotateY(rotY).translate(x, 0.02, z));
+    // Shenjat në rrugë. Korsitë janë me një drejtim: vetëm shigjeta. Rruga
+    // kryesore përdhese është dykahëshe: vijë e ndërprerë, hyrja djathtas,
+    // dalja majtas dhe shigjetë kthese para çdo korsie.
+    const paint = (geo, x, z, rotY) => b.add(M.marking, geo.clone().rotateY(rotY).translate(x, 0.014, z));
+    const arrow = this.geo.arrow, turn = this.geo.turn;
     for (let k = 0; k < lot.aisles; k++) {
-      const z = G.aisleZ(lot, k);
-      const rot = G.laneDir(lot, k, level) > 0 ? Math.PI / 2 : -Math.PI / 2;
-      for (let x = xL + 1; x < xR; x += 3.2) dash(x, z, true);
-      paintArrow(xL + 3, z, rot);
-      if (lot.cols > 4) paintArrow((xL + xR) / 2 + 2, z, rot);
-      if (lot.cols > 9) paintArrow(xR - 3, z, rot);
+      const z = G.aisleZ(lot, k), rot = G.laneDir(lot, k, level) > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const n = Math.max(1, Math.round((xR - xL) / 17));
+      for (let i = 0; i < n; i++) paint(arrow, xL + ((i + 0.5) * (xR - xL)) / n, z, rot);
     }
-    for (let z = -halfD + 2.5; z < halfD - 1; z += 3.2) dash(spineX, z, false);
     if (upper) {
-      if (lot.aisles > 1) paintArrow(spineX + 1.4, (G.aisleZ(lot, 0) + G.aisleZ(lot, 1)) / 2, 0);
-    } else paintArrow(spineX + 1.4, halfD - 4.2, Math.PI);
+      for (let k = 0; k < lot.aisles - 1; k++) paint(arrow, spineX, (G.aisleZ(lot, k) + G.aisleZ(lot, k + 1)) / 2, 0);
+    } else {
+      for (let z = -halfD + 2; z < halfD - 1.5; z += 4) b.box(M.marking, 0.11, 0.014, 2.1, spineX, 0.006, z);
+      for (let k = 0; k < lot.aisles; k++) {
+        const z = G.aisleZ(lot, k) + 6.6;
+        paint(k > 0 ? turn : arrow, spineX + 1.75, z, Math.PI);
+        if (k > 0) paint(arrow, spineX - 1.75, z - 1, 0);
+      }
+    }
 
     // Tabelat e korsive: «KORSIA 2 · P31–P60» — pa to vendi s'gjendet lehtë në një parking të madh
     if (lot.aisles > 1) this.laneSigns(g, b, level);
 
-    if (outdoor) {
-      // Bordurë rreth e rrotull, me hapje te hyrja
-      b.box(M.wall, 0.4, 0.22, halfD * 2, -halfW, 0.05, 0);
-      b.box(M.wall, 0.4, 0.22, halfD * 2, halfW, 0.05, 0);
-      b.box(M.wall, halfW * 2, 0.22, 0.4, 0, 0.05, -halfD);
-      b.box(M.wall, halfW * 2 - (spineX + halfW) - 4.5, 0.22, 0.4, (spineX + 4.5 + halfW) / 2, 0.05, halfD);
-      return;
-    }
+    if (outdoor || lot.kind === "indoor") return;          // muret, bordurat dhe kolonat: site3d.js
 
     // Muret: prapa + anash; përpara vetëm parapet i ulët (kamera sheh brenda)
     const wallH = 4.2;
@@ -866,7 +973,8 @@ export class ParkingScene {
     } else {
       b.box(M.wall, halfW * 2, wallH, 0.5, 0, wallH / 2 - 0.2, -halfD, true);
     }
-    b.box(M.wall, 0.5, wallH, halfD * 2, -halfW, wallH / 2 - 0.2, 0, true);
+    if (!building) b.box(M.wall, 0.5, wallH, halfD * 2, -halfW, wallH / 2 - 0.2, 0, true);
+    else b.box(M.wall, 0.4, 0.9, halfD * 2, -halfW, 0.25, 0);
     if (!building) b.box(M.wall, 0.5, wallH, halfD * 2, halfW, wallH / 2 - 0.2, 0, true);
     const frontLen = halfW - (spineX + 4.2);
     b.box(M.wall, frontLen, 0.9, 0.4, halfW - frontLen / 2, 0.25, halfD);
@@ -904,22 +1012,11 @@ export class ParkingScene {
 
     // Shirita LED në mure (pa tavan: pamja nga lart mbetet e hapur)
     b.box(M.led, halfW * 2 - 3, 0.07, 0.13, 0, 3.55, -halfD + 0.3);
-    b.box(M.led, 0.13, 0.07, halfD * 2 - 3, -halfW + 0.3, 3.55, 0);
+    if (!building) b.box(M.led, 0.13, 0.07, halfD * 2 - 3, -halfW + 0.3, 3.55, 0);
 
     if (building) {
       // Pusi i ashensorit (xham) — një pjesë për kat, që të fshihet bashkë me katin
       b.box(M.glass, 2.6, H, 3.2, this.dims.coreX - 0.2, H / 2 - 0.05, 0);
-      // Fasada: tra me tabelën e katit dhe kangjella. Trau fshihet gjatë vozitjes
-      // (kamera pas veturës do ta kishte përpara syve te hyrja).
-      b.box(M.steel, frontLen, 0.07, 0.1, halfW - frontLen / 2, 1.15, halfD + 0.1);
-      this.facades.push(
-        this.box(g, halfW * 2, 0.55, 0.6, 0, 4.25, halfD, M.wall, true),
-        this.sign(g, 4.6, 1.3, 256, 72, (c, w, h) => {
-          c.fillStyle = "#0b2a55"; c.fillRect(0, 0, w, h);
-          c.fillStyle = "#fff"; c.font = "bold 44px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
-          c.fillText(T("KATI " + (level + 1)), w / 2, h / 2 + 2);
-        }, 4, 4.25, halfD + 0.32)
-      );
     }
   }
 
@@ -934,11 +1031,11 @@ export class ParkingScene {
       for (let k = 0; k < lot.aisles; k++) {
         // (pa shigjetë: tabela lexohet nga të dyja anët; drejtimin e tregon dyshemeja)
         const r = G.laneRange(lot, k, level), top = k * 128;
-        c.fillStyle = "#0b2a55"; c.fillRect(0, top, 512, 128);
-        c.fillStyle = "#f5c84b"; c.fillRect(0, top, 512, 9);
+        c.fillStyle = "#194c74"; c.fillRect(0, top, 512, 128);
+        c.strokeStyle = "#f2f5f4"; c.lineWidth = 4; c.strokeRect(7, top + 7, 498, 114);
         c.fillStyle = "#fff"; c.font = "bold 58px Arial";
         c.fillText(T(`KORSIA ${G.laneNo(lot, k)}`), 256, top + 52);
-        c.fillStyle = "#f5c84b"; c.font = "bold 38px Arial";
+        c.fillStyle = "#cfe3f2"; c.font = "bold 36px Arial";
         c.fillText(`P${r.from} – P${r.to}`, 256, top + 102);
       }
     }));
@@ -1030,7 +1127,8 @@ export class ParkingScene {
         car: {
           x: pos.x + jit(16) * 0.34, z: pos.z + pos.side * 0.15 + jit(4) * 0.3,
           yaw: (pos.side < 0 ? 0 : Math.PI) + jit(9) * 0.07,      // hunda nga rruga
-          paint: PAINTS[h % PAINTS.length],
+          paint: PAINTS[(h >>> 3) % PAINTS.length],
+          model: (n * 3 + (h >>> 6) % 2 + Math.floor(n / 7)) % FLEET.length,   // fqinjët janë zakonisht të ndryshëm
         } };
       layer.spots.push(s);
       this.spots.set(key, s);
@@ -1091,32 +1189,28 @@ export class ParkingScene {
   // më afër kamerës vizatohen me të (të instancuara).
   async loadCarModel() {
     try {
-      const assets = await loadCarAssets();
-      if (this.disposed || !assets) return;
-      this.carAssets = assets;
-      for (const p of assets.parts) {            // pasqyrim mbi bojë dhe xhama (edhe te vetura që vozitet)
-        if (!p.body && !p.glass) continue;
-        useEnv(this.renderer, p.material, p.body ? 1 : 1.4);
-        useEnv(this.renderer, p.source, p.body ? 1 : 1.4);
-      }
+      const fleet = await loadFleet();
+      if (this.disposed) return;
       for (const layer of this.layers) {
-        layer.glb = assets.parts.map((p) => {
-          const m = new THREE.InstancedMesh(p.geometry, p.material, Math.min(GLB_MAX, layer.spots.length));
-          m.frustumCulled = false;
-          m.receiveShadow = true;
-          m.count = 0;
-          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          m.userData.body = p.body;
-          if (p.body) m.setColorAt(0, _c.setHex(0xffffff));   // instanceColor para përpilimit
-          this.own(m);
-          layer.cars.add(m);
-          return m;
+        const share = fleet.map(() => 0);
+        for (const s of layer.spots) { s.car.model %= fleet.length; share[s.car.model]++; }
+        layer.glb = [];
+        fleet.forEach((car, model) => {
+          for (const part of ["paint", "rest", "glass"]) {
+            if (!car[part] || !share[model]) continue;
+            const m = new THREE.InstancedMesh(car[part], { paint: this.mat.fleetPaint, rest: this.mat.fleetRest, glass: this.mat.fleetGlass }[part], share[model]);
+            m.frustumCulled = false;
+            m.receiveShadow = part !== "glass";
+            m.count = 0;
+            m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            m.userData = { body: part === "paint", model };
+            if (part === "paint") m.setColorAt(0, _c.setHex(0xffffff));   // instanceColor para përpilimit
+            this.own(m);
+            layer.cars.add(m);
+            layer.glb.push(m);
+          }
         });
         layer.sig = "";
-      }
-      if (this.drive?.car && !this.drive.isModel) {
-        this.drive.isModel = true;
-        if (this.drive.model === "rs7") { this.drive.car.clear(); this.drive.car.add(heroCar(assets, 3)); }
       }
       // shader-at e modelit përpilohen në sfond, pastaj veturat ndërrohen pa ngecje
       try {
@@ -1217,7 +1311,7 @@ export class ParkingScene {
       layer.cars.visible = shown;
       if (!shown) continue;
       const occ = layer.spots.filter((s) => s.state.status === "occupied");
-      const budget = layer.glb ? Math.min(glbBudget, layer.glb[0].instanceMatrix.count) : 0;
+      const budget = layer.glb ? glbBudget : 0;
       let glbSet = [];
       if (budget && this.glbReady && (!building || (this.topShown >= 0 && layer.level === top))) {
         if (occ.length <= budget) glbSet = occ;
@@ -1232,7 +1326,8 @@ export class ParkingScene {
       if (!force && sig === layer.sig) continue;
       layer.sig = sig;
       const detailed = new Set(glbSet);
-      let nLow = 0, nGlb = 0, nAll = 0;
+      let nLow = 0, nAll = 0;
+      const used = {};               // sa vetura të secilit model
       for (const s of occ) {
         _q.setFromAxisAngle(Y_AXIS, s.car.yaw);
         _m4.compose(_v.set(s.car.x, 0.06, s.car.z), _q, _s);
@@ -1240,8 +1335,9 @@ export class ParkingScene {
         if (layer.shadow) layer.shadow.setMatrixAt(nAll, _m4);
         nAll++;
         if (detailed.has(s)) {
-          for (const m of layer.glb) { m.setMatrixAt(nGlb, _m4); if (m.userData.body) m.setColorAt(nGlb, _c); }
-          nGlb++;
+          const at = used[s.car.model] || 0;
+          for (const m of layer.glb) if (m.userData.model === s.car.model) { m.setMatrixAt(at, _m4); if (m.userData.body) m.setColorAt(at, _c); }
+          used[s.car.model] = at + 1;
         } else {
           layer.lowPaint.setMatrixAt(nLow, _m4); layer.lowPaint.setColorAt(nLow, _c);
           layer.lowDark.setMatrixAt(nLow, _m4);
@@ -1253,7 +1349,7 @@ export class ParkingScene {
       if (layer.lowPaint.instanceColor) layer.lowPaint.instanceColor.needsUpdate = true;
       if (layer.shadow) { layer.shadow.count = nAll; layer.shadow.instanceMatrix.needsUpdate = true; }
       for (const m of layer.glb || []) {
-        m.count = nGlb; m.instanceMatrix.needsUpdate = true;
+        m.count = used[m.userData.model] || 0; m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
       this.dirty = true;
@@ -1654,50 +1750,64 @@ export class ParkingScene {
     const group = new THREE.Group(), trash = [];
     const pts = points.map((p) => new THREE.Vector3(p[0], p[1] + 0.2, p[2]));
     const segs = [], geos = [];
-    const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     let total = 0;
     for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i], len = a.distanceTo(b);
+      const len = pts[i - 1].distanceTo(pts[i]);
       if (len < 0.01) continue;
-      segs.push({ a, b, len, start: total });
-      fwd.subVectors(b, a).normalize();
-      const vertical = Math.abs(fwd.y) > 0.95;
-      const count = Math.max(1, Math.floor(len / 1.9));
-      for (let j = 0; j < count; j++) {
-        const t = (j + 0.6) / count;
-        let g;
-        if (vertical) {
-          g = this.geo.cone.clone();
-          if (fwd.y < 0) g.rotateX(Math.PI);
-        } else {
-          // shigjeta shtrihet në rrafshin e rrugës (edhe në pjerrësinë e rampës)
-          right.crossVectors(Y_AXIS, fwd).normalize();
-          up.crossVectors(fwd, right).normalize();
-          g = this.geo.arrow.clone().applyMatrix4(_m4.makeBasis(right, up, fwd));
-        }
-        _v.lerpVectors(a, b, t);
-        g.translate(_v.x, _v.y, _v.z);
-        g.setAttribute("aDist", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(total + len * t), 1));
-        geos.push(g.index ? g.toNonIndexed() : g);
-        if (g.index) g.dispose();
-      }
+      segs.push({ a: pts[i - 1], b: pts[i], len, start: total });
       total += len;
     }
+    // Shirit i vazhduar me kthesa të rrumbullakosura; ngjitja me ashensor
+    // tregohet me kone, sepse shiriti nuk shtrihet dot vertikalisht.
+    const steep = (g) => Math.abs(g.b.y - g.a.y) / g.len > 0.95;
+    let run = [];
+    const close = () => { if (run.length) geos.push(ribbon(run)); run = []; };
+    for (const g of segs) {
+      if (!steep(g)) { run.push(g); continue; }
+      close();
+      const n = Math.max(1, Math.floor(g.len / 1.6));
+      for (let j = 0; j < n; j++) {
+        const cone = this.geo.cone.clone(), at = (j + 0.6) / n;
+        if (g.b.y < g.a.y) cone.rotateX(Math.PI);
+        _v.lerpVectors(g.a, g.b, at);
+        cone.translate(_v.x, _v.y, _v.z);
+        const flat = cone.toNonIndexed();
+        cone.dispose();
+        for (const name of ["normal", "uv"]) flat.deleteAttribute(name);
+        const m = flat.attributes.position.count;
+        flat.setAttribute("aDist", new THREE.Float32BufferAttribute(new Float32Array(m).fill(g.start + g.len * at), 1));
+        flat.setAttribute("aSide", new THREE.Float32BufferAttribute(new Float32Array(m).fill(2), 1));
+        geos.push(flat);
+      }
+    }
+    close();
     const uniforms = { uColor: { value: new THREE.Color(color) }, uTime: { value: 0 }, uHead: { value: 0 }, uMaxY: { value: 1e9 } };
     if (geos.length) {
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
       const mat = new THREE.ShaderMaterial({
         uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        vertexShader: `attribute float aDist; varying float vDist; varying float vY;
-          void main() { vDist = aDist; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        // uHead: shigjetat shfaqen njëra pas tjetrës · uMaxY: pjesa mbi katin që shihet fshihet
+        vertexShader: `attribute float aDist; attribute float aSide; varying float vDist; varying float vSide; varying float vY;
+          void main() { vDist = aDist; vSide = aSide; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        // uHead: rruga zgjatet nga hyrja te vendi · uMaxY: pjesa mbi katin që shihet fshihet
         fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uHead; uniform float uMaxY;
-          varying float vDist; varying float vY;
+          varying float vDist; varying float vSide; varying float vY;
           void main() {
             if (vDist > uHead || vY > uMaxY) discard;
-            float wave = 0.5 + 0.5 * sin(uTime * 5.0 - vDist * 0.55);
-            gl_FragColor = vec4(uColor, 0.35 + 0.6 * wave);
+            float s = abs(vSide);
+            if (s > 1.5) { gl_FragColor = vec4(uColor, 0.85); }
+            else {
+              float px = fwidth(s) + 0.001;
+              float body = 1.0 - smoothstep(1.0 - px * 2.0, 1.0, s);
+              float rim = smoothstep(0.80 - px, 0.80 + px, s);
+              // chevrons
+              float w = fract((vDist + s * 0.62 - uTime * 3.2) / 3.0);
+              float e = fwidth(vDist) / 3.0 + 0.01;
+              float chevron = smoothstep(0.0, e, w) * (1.0 - smoothstep(0.17, 0.17 + e, w)) * (1.0 - smoothstep(0.58, 0.64, s));
+              vec3 c = mix(uColor * 0.82, uColor * 1.25, rim);
+              c = mix(c, vec3(1.0), chevron);
+              gl_FragColor = vec4(c, body * mix(0.74, 0.98, max(rim, chevron)));
+            }
             #include <colorspace_fragment>
           }`,
       });
@@ -1903,7 +2013,7 @@ export class ParkingScene {
     ref("car").onchange = (e) => { this.setDriveCar(e.target.value); e.target.blur(); }; // tastet kthehen te timoni
     let saved = null;
     try { saved = localStorage.getItem("pi_drive_car"); } catch { /* pa ruajtje */ }
-    if (saved && saved !== "rs7" && DRIVE_CARS[saved]) this.setDriveCar(saved);
+    this.setDriveCar(DRIVE_CARS[saved] ? saved : "rs7");
     ref("phone").onclick = () => this.showPhone();
     ref("park").onclick = async () => {
       const d = this.drive;
@@ -1928,7 +2038,8 @@ export class ParkingScene {
     d.hud.querySelector('[data-r="car"]').value = id;
     try { localStorage.setItem("pi_drive_car", id); } catch { /* pa ruajtje */ }
     let next = null;
-    try { next = id === "rs7" ? (this.carAssets && heroCar(this.carAssets, 3)) : (await loadDriveModel(id)).clone(true); }
+    try { if (id === "rs7" && !this.low && !this.carAssets) this.carAssets = await loadCarAssets();
+      next = id === "rs7" ? (this.carAssets && heroCar(this.carAssets, 3)) : (await loadDriveModel(id)).clone(true); }
     catch (e) { console.warn("Modeli i veturës s'u ngarkua:", id, e.message); }
     if (this.disposed || d.model !== id) return;
     if (!next) {                                 // mbetet vetura që është tani
@@ -1936,7 +2047,7 @@ export class ParkingScene {
       return;
     }
     // pa pasqyrim mjedisi boja metalike e këtyre modeleve del e zezë
-    if (id !== "rs7") next.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) useEnv(this.renderer, m, 1.3); });
+    next.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) useEnv(this.renderer, m, 1.3); });
     d.car.clear();
     d.car.add(next);
     this.dirty = true; this.shadowDirty = true;
