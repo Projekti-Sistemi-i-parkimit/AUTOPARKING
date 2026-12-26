@@ -3,6 +3,7 @@
 const { Router } = require("express");
 const { HttpError } = require("../middleware/errors");
 const { hashToken } = require("../lib/tokens");
+const { maskPlate } = require("../lib/privacy");
 
 // QR-ja e rezervimit: një URL e vetme me token unik (capability URL).
 // - Token-i NUK ruhet kurrë në server — vetëm hash-i i tij; pa token
@@ -30,14 +31,6 @@ module.exports = function reservationRoutes(db, parking, hub) {
       .get(hashToken(token));
     if (!r) throw new HttpError(404, "Kodi QR nuk njihet ose është i pavlefshëm");
     return r;
-  }
-
-  // Targa maskohet në faqen publike të QR-së (kapaciteti i URL-së mund të
-  // përcillet — mos ekspozo targën e plotë): "01-234-AB" → "01-•••-AB"
-  function maskPlate(p) {
-    const parts = String(p).split("-");
-    if (parts.length < 2) return p[0] + "•••";
-    return [parts[0], ...parts.slice(1, -1).map((x) => "•".repeat(x.length)), parts.at(-1)].join("-");
   }
 
   function view(r) {

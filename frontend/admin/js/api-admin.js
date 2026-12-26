@@ -8,7 +8,7 @@
    ============================================================ */
 
 (() => {
-  const { get, post, del } = API.http;
+  const { get, post, put, del } = API.http;
 
   Object.assign(API, {
     // Ura (çelësi jepet nga operatori në pajisjen me Arduino — s'ka çelës të koduar)
@@ -25,6 +25,19 @@
       API.store.admin = { username: r.username, role: r.role, expires_at: r.expires_at, must_change_password: false };
       return r;
     },
+
+    // Stafi e merr gjendjen me emra dhe targa (publiku i ka të maskuara)
+    state: () => get("/api/state", { auth: "admin" }),
+    spot: (key) => get(`/api/spots/${encodeURIComponent(key)}`, { auth: "admin" }),
+    adminAlerts: () => get("/api/admin/alerts", { auth: "admin" }),
+    adminHealth: () => get("/api/admin/health", { auth: "admin" }),
+    adminAnalytics: (days) => get(`/api/admin/analytics?days=${days}`, { auth: "admin" }),
+    adminHeat: () => get("/api/admin/heat", { auth: "admin" }),
+    adminForecast: (sector) => get(`/api/admin/forecast?sector=${sector}`, { auth: "admin" }),
+    adminReplay: (sector, minutes) => get(`/api/admin/replay?sector=${sector}&minutes=${minutes}`, { auth: "admin" }),
+    adminPricing: () => get("/api/admin/pricing", { auth: "admin" }),
+    adminSetPricing: (sector, body) => put(`/api/admin/pricing/${sector}`, body, { auth: "admin" }),
+    adminSpotKind: (key, kind) => post(`/api/admin/spots/${encodeURIComponent(key)}/kind`, { kind }, { auth: "admin" }),
 
     // Admin
     adminLogin: async (username, password) => {

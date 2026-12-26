@@ -226,13 +226,15 @@ const Admin = (window.Admin = {
 
   /* ---------- Menyja e panelit (vizatohet nga main.js) ---------- */
   NAV: [
-    { id: "overview", label: "Përmbledhja", icon: `<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>` },
+    { id: "overview", label: "Qendra e kontrollit", icon: `<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>` },
     { id: "spots", label: "Vendet e parkimit", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16.500V8h3a2.500 2.500 0 0 1 0 5h-3"/>` },
     { id: "visitors", label: "Vizitorët", icon: `<circle cx="9" cy="9" r="3"/><path d="M3.500 19a5.500 5.500 0 0 1 11 0"/><circle cx="17" cy="10" r="2.300"/><path d="M16.500 14.600a4.500 4.500 0 0 1 4 4.400"/>` },
     { id: "reservations", label: "Rezervimet · Faturat", icon: `<rect x="4" y="5" width="16" height="15.500" rx="2.500"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>` },
     { id: "qr", label: "QR-kodet (Parking 1)", icon: `<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.500v2.500H14zM18 18h2v2h-2zM18 14h2M14 19.500h1.500"/>` },
     { id: "sensors", label: "Sensorët", icon: `<circle cx="12" cy="12" r="2"/><path d="M8.500 8.500a5 5 0 0 0 0 7M15.500 8.500a5 5 0 0 1 0 7M5.600 5.600a9 9 0 0 0 0 12.800M18.400 5.600a9 9 0 0 1 0 12.800"/>` },
     { id: "arduino", label: "Lidhja Arduino", icon: `<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/>` },
+    { id: "analytics", label: "Analitika · Raportet", icon: `<path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/>` },
+    { id: "pricing", label: "Çmimet · Oraret", icon: `<circle cx="12" cy="12" r="8.500"/><path d="M14.800 9.200a3.500 3.500 0 1 0 0 5.600M7.500 11h5M7.500 13.200h5"/>` },
     { id: "gate", label: "Kontrolli i barrierës", icon: `<path d="M6 21V8M6 10h14v4H6M10 10l-2 4M14 10l-2 4M18 10l-2 4"/>` },
     { sep: true, adminOnly: true },
     { id: "users", label: "Përdoruesit", adminOnly: true, icon: `<circle cx="12" cy="8" r="3.500"/><path d="M5 20a7 7 0 0 1 14 0"/>` },
@@ -1346,7 +1348,7 @@ const Admin = (window.Admin = {
 
   async spotDetail(key) {
     let d;
-    try { d = await API.spot(key); } catch (e) { UI.toast(e.message, "error"); return; }
+    try { [d, this.kinds] = await Promise.all([API.spot(key), API.features().then((r) => r.data)]); } catch (e) { UI.toast(e.message, "error"); return; }
     const st = d.status === "free" && d.reservation ? "reserved" : d.status;
     const ses = d.active_session, res = d.reservation;
     UI.modal(`
@@ -1361,11 +1363,16 @@ const Admin = (window.Admin = {
         ${ses && d.has_sensor ? `<div class="row-item"><span>QR-kodi i vendit</span><span class="badge ${ses.verified ? "free" : "reserved"}">${ses.verified ? "i skanuar ✓" : "pa skanuar — barriera s'hapet"}</span></div>` : ""}
         ${res ? `<div class="row-item"><span>Rezervuar nga</span><b>${UI.esc(res.name)} (${UI.esc(res.plate)}) · ${res.until ? `deri ${UI.hm(res.until)}` : "pa orar daljeje"}</b></div>` : ""}
       </div>
+      <div class="field mt"><label for="spKind">Lloji i vendit</label><select id="spKind">${[["standard", "I zakonshëm"], ["ev", "Karikim elektrik"], ["accessible", "Aftësi të kufizuara"]].map(([v, t]) => `<option value="${v}" ${(this.kinds[key] || "standard") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       <div class="modal-actions mt">
         ${d.status !== "free" ? `<button class="btn btn-success" data-modal-status="free">Liro vendin</button>` : ""}
         ${d.status !== "occupied" ? `<button class="btn btn-danger" data-modal-status="occupied">Shëno të zënë</button>` : ""}
         <button class="btn btn-ghost" onclick="UI.closeModal()">Mbyll</button>
       </div>`, { wide: false });
+    UI.$("spKind").onchange = async (e) => {
+      try { await API.adminSpotKind(key, e.target.value); UI.toast(`Lloji i vendit ${key} u ruajt`, "ok"); }
+      catch (err) { UI.toast(err.message, "error"); }
+    };
     UI.$("modalBox").querySelectorAll("[data-modal-status]").forEach((b) => (b.onclick = async () => {
       b.disabled = true;
       if (!(await this.setSpotStatus(key, b.dataset.modalStatus))) { b.disabled = false; return; }
@@ -1380,7 +1387,7 @@ const Admin = (window.Admin = {
    Para printimit (butoni ose Ctrl+P) fleta kopjohet te #printRoot, direkt nën
    <body>; stilet e printimit fshehin gjithçka tjetër. Pas printimit pastrohet. */
 window.addEventListener("beforeprint", () => {
-  const sheet = document.querySelector(".print-area .qr-sheet") || document.querySelector(".invoice-print .invoice");
+  const sheet = document.querySelector(".print-area .qr-sheet") || document.querySelector(".invoice-print .invoice") || (Admin.section === "analytics" ? document.getElementById("adminContent") : null);
   document.getElementById("printRoot")?.remove();
   if (!sheet) return;
   const root = document.createElement("div");

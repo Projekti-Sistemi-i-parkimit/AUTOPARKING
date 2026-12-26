@@ -146,7 +146,7 @@ const Assistant = (window.Assistant = (() => {
     // 4 · Çmimi dhe pagesa
     if (q.has("rate")) {
       if (q.hours > 0 && q.hours <= 168) {
-        const cents = Math.ceil(q.hours) * UI.tariff.rate_cents;
+        const cents = Math.ceil(q.hours) * UI.tariffOf((named[0] || LOTS[Views.lot]).id).rate_cents;
         return L(`Rezervimi për ${Math.ceil(q.hours)} orë kushton ${b(UI.money(cents))} (${hour} për orë).`, `A reservation for ${Math.ceil(q.hours)} h costs ${b(UI.money(cents))} (${hour} per hour).`);
       }
       return L(`Rezervimi kushton ${b(hour)} për orë me orar daljeje, ose ${b(open)} fikse pa orar.`, `A reservation costs ${b(hour)} per hour with a set exit time, or a flat ${b(open)} without one.`);

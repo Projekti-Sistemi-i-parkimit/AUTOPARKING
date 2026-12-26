@@ -80,7 +80,7 @@ test("kur vendi i rezervuar zihet, hapet qëndrim me emrin e rezervuesit", async
   const admin = await t.adminLogin();
   await t.api("POST", "/api/admin/spots/B-P4/status", { token: admin, body: { status: "occupied" } });
 
-  const state = await t.api("GET", "/api/state");
+  const state = await t.staffState();
   const session = state.json.sessions.find((s) => s.key === "B-P4" && !s.end);
   assert.ok(session, "duhet të ketë qëndrim të hapur për B-P4");
   assert.equal(session.name, "Fjolla");

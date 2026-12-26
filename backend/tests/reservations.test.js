@@ -142,7 +142,7 @@ test("check-in/check-out me QR: kohët reale, statuset dhe idempotenca", async (
   assert.ok(inR.json.checked_in_at, "hyrja reale regjistrohet");
 
   // Vendi u zu realisht dhe qëndrimi mban emrin e rezervuesit
-  const spot = await t.api("GET", "/api/spots/C-P7");
+  const spot = await t.api("GET", "/api/spots/C-P7", { token: await t.adminLogin() });
   assert.equal(spot.json.status, "occupied");
   assert.equal(spot.json.active_session.name, "Genta");
 

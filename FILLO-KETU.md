@@ -8,6 +8,10 @@
 
 **Gjuha.** Butonat SQ | EN lart djathtas, te faqja dhe te paneli. Zgjedhja mbahet mend. Lidhje direkte në anglisht: http://localhost:3000/?lang=en
 
+**Prezantimi.** Shih `PREZANTIMI.md`. Demonstrimi hapet te http://localhost:3000/#/demo
+
+**Qëndrimi pa rezervim.** 15 minutat e para janë falas, pastaj paguhet tarifa për orë para daljes. Çmimet dhe oraret caktohen te paneli.
+
 **Parkingjet.** Parking 1 është maketa me Arduino (6 vende); pa Arduino shfaqet «Pa sinjal». Parking 2, 3 dhe 4 janë virtuale dhe simulimi i trafikut ndizet e ndalet nga paneli. Pagesat janë demonstruese.
 
 **Telefoni.** Serveri pranon lidhje vetëm nga ky kompjuter. Për rrjetin lokal vendos te `.env` `PUBLIC_BIND=0.0.0.0` dhe `PUBLIC_BASE_URL=http://IP-ja-e-kompjuterit:3000`. Kamera live dhe instalimi në telefon kërkojnë HTTPS; leximi i QR-së nga fotografia punon edhe pa të.
@@ -23,6 +27,10 @@
 3. Admin panel: http://localhost:3100. You create the account on first use.
 
 **Language.** Use the SQ | EN buttons at the top right of the site and the panel. The choice is remembered.
+
+**Presentation demo.** http://localhost:3000/?lang=en#/demo
+
+**Stays without a reservation.** The first 15 minutes are free, then the hourly rate is due before leaving. Prices and hours are set in the panel.
 
 **Car parks.** Parking 1 is the Arduino model (6 spots) and shows "No signal" without the Arduino. Parking 2, 3 and 4 are virtual; traffic simulation is controlled from the panel. Payments are a demo.
 

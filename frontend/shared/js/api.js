@@ -125,6 +125,11 @@ const API = (() => {
     barrier: () => get("/api/barrier"),
     barrierEvents: (params = {}) => get(`/api/barrier/events?${new URLSearchParams(params)}`),
 
+    // Inteligjenca: rekomandimi, parashikimi, vendet e posaçme
+    recommend: (params = {}) => get(`/api/recommend?${new URLSearchParams(params)}`),
+    forecast: (sector) => get(`/api/forecast?sector=${encodeURIComponent(sector)}`),
+    features: () => get("/api/features"),
+
     // QR
     qrInfo: (key) => get(`/api/qr/${encodeURIComponent(key)}`),
     // "Parkova këtu": me llogari targa merret vetë (plate vetëm kur ndryshon);
@@ -154,6 +159,10 @@ const API = (() => {
     leaveParking: (key) =>
       post(`/api/my/parking/${encodeURIComponent(key)}/leave`,
         store.visitor?.token ? undefined : { plate: store.guest?.plate || "" }, asMe()),
+    // Pagesa e qëndrimit pa rezervim (demo)
+    payParking: (key, method) =>
+      post(`/api/my/parking/${encodeURIComponent(key)}/pay`,
+        { method, ...(store.visitor?.token ? {} : { plate: store.guest?.plate || "" }) }, asMe()),
     // Rezervimi: Mënyra A { key, start?, end } ose Mënyra B { key, start?, open_ended }.
     // Token-i i QR-së kthehet vetëm një herë — ruhet lokalisht te myReservations.
     reserve: async (key, opts = {}) => {

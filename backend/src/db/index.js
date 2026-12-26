@@ -37,6 +37,7 @@ function createDb(dbPath) {
   // vjetra s'i kanë ende — rindërtimi duhet të ndodhë i pari.
   migrate(db);
   db.exec(fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8"));
+  migrate(db); // databazë e re: kolonat që s'janë te skema bazë
   seedSpots(db);
   return db;
 }
@@ -96,6 +97,10 @@ function migrate(db) {
   addColumn("parking_sessions", "phone", "TEXT");
   addColumn("parking_sessions", "visitor_id", "INTEGER");
   addColumn("parking_sessions", "verified_at", "INTEGER");
+  // Pagesa e qëndrimit pa rezervim (parkingjet online)
+  addColumn("parking_sessions", "amount_cents", "INTEGER");
+  addColumn("parking_sessions", "paid_at", "INTEGER");
+  addColumn("parking_sessions", "pay_method", "TEXT");
   addColumn("qr_scans", "visitor_id", "INTEGER");
   addColumn("qr_scans", "session_id", "INTEGER");
   addColumn("qr_scans", "scanned_ms", "INTEGER");

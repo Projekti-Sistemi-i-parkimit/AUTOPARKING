@@ -39,6 +39,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { buildSite, siteMaterials } from "./site3d.js";
+import { Traffic, carPath } from "./traffic3d.js";
+export { carPath };
 
 const G = window.ParkGeo;
 const LOTS = window.LOTS;
@@ -212,6 +214,18 @@ function surface(renderer, low, kind, bump = false) {
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   if (!bump) t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// Simboli i vendit të posaçëm, i bardhë mbi katror me ngjyrë
+function drawKind(c, kind) {
+  c.fillStyle = kind === "ev" ? "#12805c" : "#1d5fb8";
+  c.beginPath(); c.roundRect ? c.roundRect(4, 4, 120, 120, 16) : c.rect(4, 4, 120, 120); c.fill();
+  c.strokeStyle = c.fillStyle = "#fff"; c.lineWidth = 9; c.lineCap = c.lineJoin = "round";
+  c.beginPath();
+  if (kind === "ev") { [[72, 18], [38, 70], [62, 70], [54, 110], [92, 54], [68, 54]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); return; }
+  c.arc(56, 24, 8, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(56, 40); c.lineTo(58, 70); c.lineTo(82, 70); c.lineTo(94, 98); c.moveTo(57, 52); c.lineTo(78, 52); c.stroke();
+  c.beginPath(); c.arc(58, 82, 25, 0.35, 3.9); c.stroke();
 }
 
 // Formë e sheshtë në dysheme nga pikat [x, z]
@@ -643,6 +657,18 @@ function ribbon(segs, half = 0.62) {
   return flat;
 }
 
+/* ---------- Ora e ditës ----------
+   Drita ndjek orën reale (ose zgjedhjen e përdoruesit): ditë, muzg, natë. */
+const PHASES = {
+  day:   { sky: ["#8fb8d8", "#cfe0ea"], fog: 0xc4d8e4, hemi: 1.6, sun: 2.3, sunColor: 0xfff2dc, ground: 0x8c9078, at: [-0.6, 1.2, 0.5], exposure: 1.05, glow: 1, yard: 0x5d646a },
+  dusk:  { sky: ["#39485f", "#d99a6c"], fog: 0x8d7f7c, hemi: 1.05, sun: 1.7, sunColor: 0xffd0a8, ground: 0x4d5156, at: [-1.1, 0.55, 0.35], exposure: 1.05, glow: 1.9, yard: 0x3f4349 },
+  night: { sky: ["#070a0f", "#182029"], fog: 0x11171e, hemi: 0.75, sun: 0.55, sunColor: 0xa9c4ff, ground: 0x2a2d33, at: [0.5, 1.3, 0.4], exposure: 1.15, glow: 2.6, yard: 0x1b2026 },
+};
+export function phaseNow(date = new Date()) {
+  const h = date.getHours() + date.getMinutes() / 60;
+  return h >= 7.5 && h < 16.5 ? "day" : (h >= 5.5 && h < 7.5) || (h >= 16.5 && h < 19) ? "dusk" : "night";
+}
+
 export class ParkingScene {
   constructor(el, opts = {}) {
     if (activeScene) activeScene.dispose();   // kanavaca është e përbashkët — vetëm një skenë njëherësh
@@ -673,6 +699,7 @@ export class ParkingScene {
     this.drive = null;
     this.carAssets = null;
     this.barrierOpen = false;
+    this.traffic = new Traffic(this);
     this.counts = { free: 0, occupied: 0, reserved: 0 };
     this.topShown = -1;           // kati më i lartë që shihet (-1 = të gjitha)
     this.frames = 0;              // matja e shpejtësisë së vizatimit
@@ -684,9 +711,11 @@ export class ParkingScene {
     this.mat = this.kit.mat;
     this.geo = this.kit.geo;
     this.buildEnvironment();
+    this.setPhase(opts.phase);
     this.buildSpots();
     this.buildGate();
     this.bindEvents();
+    this.applyOffset();
     this.resetView(false);
     if (!this.low) this.loadCarModel();
     this.prepare();
@@ -738,8 +767,7 @@ export class ParkingScene {
     const w = Math.max(1, this.el.clientWidth), h = Math.max(1, this.el.clientHeight);
     const outdoor = this.lot.kind === "outdoor";
     this.scene = new THREE.Scene();
-    const bg = { outdoor: 0xb4cfe1, building: 0x263a4e, indoor: 0x111b2a }[this.lot.kind] ?? 0x0d1728;
-    this.scene.background = new THREE.Color(bg);
+    const bg = 0x11171e;
     this.span = Math.max(this.dims.halfW + (this.ramp ? 5 : 0), this.dims.halfD * 1.25);
     this.scene.fog = new THREE.Fog(bg, this.span * 3.2, this.span * 9);
 
@@ -761,8 +789,9 @@ export class ParkingScene {
     c.addEventListener("end", () => this.layoutCars());           // modelet e detajuara pranë kamerës
 
     // Ndriçimi
-    this.scene.add(new THREE.HemisphereLight(0xe7efff, outdoor ? 0x8c9078 : 0x77736b, outdoor ? 1.7 : 1.45));
-    const sun = new THREE.DirectionalLight(0xfff2dc, outdoor ? 2.4 : 2.1);
+    this.hemi = new THREE.HemisphereLight(0xe7efff, 0x77736b, 1.45);
+    this.scene.add(this.hemi);
+    const sun = (this.sun = new THREE.DirectionalLight(0xfff2dc, 2.1));
     // dielli nga majtas-përpara: hijet bien djathtas veturave dhe shihen nga kamera
     sun.position.set(-this.span * 0.6, this.span * 1.2 + 10, this.span * 0.5);
     if (!this.low) {
@@ -775,6 +804,31 @@ export class ParkingScene {
       this.own(sun);                            // liron hartën e hijeve te dispose()
     }
     this.scene.add(sun);
+  }
+
+  // phase: "day" | "dusk" | "night" | "auto"
+  setPhase(phase = "auto") {
+    const id = phase === "auto" || !PHASES[phase] ? phaseNow() : phase, P = PHASES[id], enclosed = this.lot.kind !== "outdoor";
+    this.phase = id;
+    const sky = this.own(canvasTexture(4, 256, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, P.sky[0]); g.addColorStop(0.62, P.sky[1]);
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }));
+    this.scene.background = sky;
+    this.scene.fog.color.setHex(P.fog);
+    this.hemi.intensity = P.hemi * (enclosed ? 0.92 : 1);
+    this.hemi.groundColor.setHex(P.ground);
+    this.sun.intensity = P.sun * (enclosed ? 0.88 : 1);
+    this.sun.color.setHex(P.sunColor);
+    this.sun.position.set(this.span * P.at[0], this.span * P.at[1] + 10, this.span * P.at[2]);
+    this.renderer.toneMappingExposure = P.exposure;
+    const M = siteMaterials();
+    M.led.emissiveIntensity = 0.95 * P.glow; M.warm.emissiveIntensity = 0.75 * P.glow;
+    M.yard.color.setHex(P.yard);
+    this.mat.led.emissiveIntensity = 1.6 * Math.min(1.6, P.glow);
+    this.dirty = true; this.shadowDirty = true;
+    return id;
   }
 
   // Përpilim në sfond; dispose() pret që të mbarojnë të gjitha.
@@ -1185,12 +1239,36 @@ export class ParkingScene {
     this.scene.add(this.selMesh);
   }
 
+  // Simbolet në dysheme: karikim (EV) dhe aftësi të kufizuara. kinds = { "B-P1": "ev", … }
+  setFeatures(kinds = {}) {
+    for (const m of this.featureMeshes || []) { m.parent?.remove(m); m.geometry.dispose(); }
+    this.featureMeshes = [];
+    for (const kind of ["accessible", "ev"]) {
+      const list = [...this.spots.values()].filter((s) => kinds[s.key] === kind);
+      if (!list.length) continue;
+      const mat = (this.featureMats = this.featureMats || {})[kind] ||= this.own(new THREE.MeshBasicMaterial({
+        transparent: true, depthWrite: false, map: this.own(canvasTexture(128, 128, (c) => drawKind(c, kind))) }));
+      for (const layer of this.layers) {
+        const here = list.filter((s) => s.level === layer.level);
+        if (!here.length) continue;
+        const quads = here.map((s) => new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2).translate(s.pos.x, 0.09, s.pos.z));
+        const m = new THREE.Mesh(this.own(mergeGeometries(quads, false)), mat);
+        quads.forEach((q) => q.dispose());
+        m.renderOrder = 2;
+        layer.group.add(m);
+        this.featureMeshes.push(m);
+      }
+    }
+    this.dirty = true;
+  }
+
   // Modeli GLB (vetëm në cilësi të lartë): ngarkohet një herë, pastaj veturat
   // më afër kamerës vizatohen me të (të instancuara).
   async loadCarModel() {
     try {
       const fleet = await loadFleet();
       if (this.disposed) return;
+      this.fleet = fleet;
       for (const layer of this.layers) {
         const share = fleet.map(() => 0);
         for (const s of layer.spots) { s.car.model %= fleet.length; share[s.car.model]++; }
@@ -1227,7 +1305,7 @@ export class ParkingScene {
   /* ---------- Gjendja live ---------- */
   update(states) {
     let free = 0, occupied = 0, reserved = 0, changed = false, carsChanged = false;
-    const lcdStates = {};
+    const lcdStates = {}, moves = [];
     for (const s of this.spots.values()) {
       const next = states[s.key] || { status: "unknown" };
       const st = { status: next.status || "unknown", mine: !!next.mine, verified: !!next.verified, held: !!next.held, myRes: !!next.myRes };
@@ -1236,6 +1314,10 @@ export class ParkingScene {
       if (st.status === "reserved") reserved++;
       if (this.lcd) lcdStates[s.key] = st;
       const prev = s.state;
+      if (s.painted && this.fleet && prev.status !== st.status) {
+        if (st.status === "occupied" && prev.status !== "unknown") moves.push(["arrive", s]);
+        if (prev.status === "occupied" && st.status !== "unknown") moves.push(["depart", s]);
+      }
       if (s.painted && prev.status === st.status && prev.mine === st.mine && prev.verified === st.verified
         && prev.held === st.held && prev.myRes === st.myRes) continue;
       if (!s.painted || (prev.status === "occupied") !== (st.status === "occupied")) carsChanged = true;
@@ -1245,6 +1327,7 @@ export class ParkingScene {
       this.paintSpot(s);
     }
     this.counts = { free, occupied, reserved };
+    if (moves.length <= 4 && !this.fleetHold) for (const [kind, s] of moves) if (!s.moving) this.traffic[kind](s);   // ndryshim masiv → pa animacion
     if (this.lcd) { this.lcdStates = lcdStates; this.drawLcd(); }
     if (!changed) return;
     for (const layer of this.layers) layer.platforms.instanceColor.needsUpdate = true;
@@ -1310,7 +1393,7 @@ export class ParkingScene {
       const shown = !building || this.topShown < 0 || layer.level <= top;
       layer.cars.visible = shown;
       if (!shown) continue;
-      const occ = layer.spots.filter((s) => s.state.status === "occupied");
+      const occ = layer.spots.filter((s) => s.state.status === "occupied" && !s.moving);
       const budget = layer.glb ? glbBudget : 0;
       let glbSet = [];
       if (budget && this.glbReady && (!building || (this.topShown >= 0 && layer.level === top))) {
@@ -1609,6 +1692,7 @@ export class ParkingScene {
     if (!w || !h) return;
     const changed = Math.abs(this.camera.aspect - w / h) > 0.005;
     this.camera.aspect = w / h;
+    this.applyOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.dirty = true;
@@ -1663,7 +1747,7 @@ export class ParkingScene {
     const [pitch, turn] = whole ? [21, 29] : building ? [35, 22] : [36, 18];
     const e = THREE.MathUtils.degToRad(pitch + tall * 15), a = THREE.MathUtils.degToRad(turn);
     const dir = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
-    const pos = fitCamera(this.camera, pts, dir, 0.06);
+    const pos = fitCamera(this.camera, pts, dir, this.opts.fit ?? 0.06);
     // pika rreth së cilës rrotullohet kamera: aty ku qendra e ekranit prek katin
     const y0 = whole ? (lot.floors * H) / 2 : top * H;
     const target = pos.clone().addScaledVector(dir, -(pos.y - y0) / dir.y);
@@ -1686,6 +1770,22 @@ export class ParkingScene {
       if (e >= 1) { this.tickers.delete(tick); this.layoutCars(); }
     };
     this.tickers.add(tick);
+  }
+
+  // Pamja nga lart (kalimi drejt hartës 2D) — veriu lart, si te planimetria
+  topView(ms = 700) {
+    const { halfW, halfD } = this.dims, y = this.lot.kind === "building" ? Math.max(0, this.shownLevel()) * H : 0;
+    const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const h = Math.max((halfD + 6) / t, (halfW + 4) / (t * this.camera.aspect));
+    this.flyTo(new THREE.Vector3(0, y + h, 0.02 * h), new THREE.Vector3(0, y, 0), ms);
+  }
+
+  // Zhvendosja e kornizës: te ballina skena rri djathtas tekstit
+  applyOffset() {
+    const w = this.el.clientWidth, h = this.el.clientHeight, o = this.opts.offset;
+    if (o && w > 900) this.camera.setViewOffset(w, h, -w * o, 0, w, h);
+    else if (o > 0) this.camera.setViewOffset(w, h, 0, -h * 0.13, w, h);      // telefon: skena nën tekst
+    else this.camera.clearViewOffset();
   }
 
   resetView(animate = true) {
@@ -1902,6 +2002,7 @@ export class ParkingScene {
   startDrive() {
     if (!this.drive) this.buildDrive();
     const d = this.drive;
+    this.traffic.clear();
     this.clearRoute();
     this.flight++;
     d.on = true;
@@ -2029,6 +2130,13 @@ export class ParkingScene {
         if (!this.disposed) d.el.park.disabled = false;
       }
     };
+  }
+
+  // Kopje e detajuar e një modeli (demonstrimi), me pasqyrim mbi bojë
+  async heroModel(id) {
+    const m = (await loadDriveModel(id)).clone(true);
+    m.traverse((o) => { if (o.isMesh) for (const x of [o.material].flat()) useEnv(this.renderer, x, 1.3); });
+    return m;
   }
 
   // Ndërron veturën që vozitet; pozicioni dhe rruga nuk preken.
@@ -2333,6 +2441,7 @@ export class ParkingScene {
     dom.removeEventListener("contextmenu", this.onMenu);
     dom.removeEventListener("webglcontextlost", this.onLost);
     dom.removeEventListener("webglcontextrestored", this.onRestored);
+    this.traffic.clear();
     this.controls.dispose();
     this.tickers.clear();
     if (this.route) { for (const x of this.route.trash) x.dispose(); this.route = null; }

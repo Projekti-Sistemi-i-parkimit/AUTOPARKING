@@ -9,6 +9,9 @@ const { createParkingService } = require("./services/parking");
 const { createSimulator } = require("./services/simulator");
 const { SseHub } = require("./realtime/sse");
 const { notFound, errorHandler } = require("./middleware/errors");
+const { createIntelligence } = require("./services/intelligence");
+const { securityHeaders, writeLimiter } = require("./middleware/security");
+const { publicInsights, adminInsights } = require("./routes/insights");
 const openapi = require("./docs/openapi");
 const { mountSite, mountAdminSite } = require("./sites");
 
@@ -48,6 +51,7 @@ function createApp({ db, config, splitAdmin = false }) {
   const parking = createParkingService(database, config, hub);
   // Simulimi i trafikut (parkingjet online) — i fikur derisa ta nisë admini
   const simulator = createSimulator(database, parking);
+  const intel = createIntelligence(database, parking, hub, config);
 
   // Autentikimi i adminit: kredencialet vijnë VETËM nga environment-i.
   // Pa variabla të vlefshme, hyrja çaktivizohet me gabim të qartë (pa sekrete).
@@ -70,15 +74,17 @@ function createApp({ db, config, splitAdmin = false }) {
     qrRoutes(database, config, hub, parking),
     visitorRoutes(database, parking, hub),
     reservationRoutes(database, parking, hub),
+    publicInsights(intel),
   ];
-  const adminApi = adminRoutes(database, config, hub, adminAuth, parking, simulator);
+  const adminApi = [adminRoutes(database, config, hub, adminAuth, parking, simulator), adminInsights(database, intel, parking)];
+  const limiter = writeLimiter({ max: config.writesPerMinute || 90 });
 
   function mountApi(target, { admin }) {
     target.get("/api/health", (req, res) => res.json({ ok: true, uptime_s: Math.round(process.uptime()) }));
     // Konfigurimi publik (pa sekrete) — frontend-i e merr URL-në bazë për QR.
     // "tariff" = tarifa e rezervimit (cent) që frontend-i ta tregojë çmimin para rezervimit.
     target.get("/api/config", (req, res) =>
-      res.json({ public_base_url: config.publicBaseUrl || null, tariff: parking.tariff() })
+      res.json({ public_base_url: config.publicBaseUrl || null, tariff: parking.tariff(), pricing: parking.pricing() })
     );
     target.get("/api/realtime", hub.handler());
     if (admin) {
@@ -86,18 +92,22 @@ function createApp({ db, config, splitAdmin = false }) {
       target.get("/api/docs", (req, res) => res.type("html").send(SWAGGER_HTML));
     }
     for (const routes of publicApi) target.use("/api", routes);
-    if (admin) target.use("/api", adminApi);
+    if (admin) for (const routes of adminApi) target.use("/api", routes);
     target.use(notFound);
     target.use(errorHandler);
   }
 
   // ---- Serveri publik: faqja e shoferëve ----
+  app.use(securityHeaders);
+  app.use(limiter);
   app.use(metrics.middleware);
   app.use(express.json({ limit: "256kb" }));
   mountSite(app, "public");
   mountApi(app, { admin: !splitAdmin });
 
   // ---- Serveri i adminit: paneli + API-ja e plotë ----
+  adminApp.use(securityHeaders);
+  adminApp.use(limiter);
   adminApp.use(metrics.middleware);
   adminApp.use(express.json({ limit: "256kb" }));
   mountAdminSite(adminApp, {
@@ -112,6 +122,7 @@ function createApp({ db, config, splitAdmin = false }) {
   app.locals.hub = hub;
   app.locals.parking = parking;
   app.locals.simulator = simulator;
+  app.locals.intel = intel;
   app.locals.adminApp = adminApp;
   return app;
 }

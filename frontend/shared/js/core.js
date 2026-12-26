@@ -79,12 +79,19 @@ const UI = (window.UI = {
 
   // Tarifa e rezervimit (vjen nga /api/config) dhe formatimi i shumave
   tariff: { rate_cents: 100, open_cents: 300, currency: "EUR" },
+  pricing: {},
+  tariffOf: (key) => UI.pricing[String(key || "")[0]] || UI.tariff,
+  KIND: { ev: "Karikim elektrik", accessible: "Aftësi të kufizuara" },
+  // Kohëmatësi: çdo element me data-since="ms" tregon H:MM:SS dhe ecën vetë
+  clock: (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; },
   money: (cents) => `${((cents || 0) / 100).toFixed(2)} €`,
   PAY_METHOD: { card: "kartelë bankare", ebanking: "e-banking", cash: "kesh te sporteli" },
 });
 UI.$("modal").addEventListener("click", (e) => { if (e.target.id === "modal") UI.closeModal(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !UI.$("modal").hidden) UI.closeModal(); });
 window.addEventListener("hashchange", () => UI.closeModal());
+
+setInterval(() => document.querySelectorAll("[data-since]").forEach((el) => { el.textContent = UI.clock(Date.now() - el.dataset.since); }), 1000);
 
 /* ---------- Tema ---------- */
 const Theme = (window.Theme = {
@@ -105,6 +112,7 @@ const Theme = (window.Theme = {
 const Data = (window.Data = {
   state: { spots: {}, res: [], sessions: [] },
   stats: null,
+  features: {},           // vendet e posaçme: { "B-P1": "ev" | "accessible" }
   // Të shoferit të kësaj pajisjeje — me llogari OSE vetëm me targë (mysafir)
   mine: { parking: [], pending: null, reservations: [] },
 

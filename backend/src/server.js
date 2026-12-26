@@ -84,6 +84,9 @@ try {
   console.error("Simulimi i trafikut s'u nis:", e.message);
 }
 
+// Mostrat e zënies çdo 5 minuta: grafikët dhe parashikimi
+app.locals.intel.start();
+
 let adminServer = null;
 
 // Lokalisht vetëm ky kompjuter; në Render (RENDER=true) porta duhet të jetë e hapur.

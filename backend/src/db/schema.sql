@@ -205,3 +205,42 @@ CREATE TABLE IF NOT EXISTS settings (
   key    TEXT PRIMARY KEY,
   value  TEXT NOT NULL
 );
+
+
+-- ---------- Inteligjenca: histori zënieje, përdorimi, llojet e vendeve ----------
+-- Mostër e zënies çdo 5 minuta (baza e parashikimit dhe e grafikëve).
+-- simulated = sa nga të zënat ishin vetura të simuluara në atë çast.
+CREATE TABLE IF NOT EXISTS occupancy_samples (
+  ts         INTEGER NOT NULL,
+  sector     TEXT NOT NULL,
+  occupied   INTEGER NOT NULL,
+  reserved   INTEGER NOT NULL DEFAULT 0,
+  known      INTEGER NOT NULL,
+  simulated  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (sector, ts)
+) WITHOUT ROWID;
+
+-- Hyrje/dalje për orë (hour = koha e fillimit të orës në ms)
+CREATE TABLE IF NOT EXISTS usage_hourly (
+  hour       INTEGER NOT NULL,
+  sector     TEXT NOT NULL,
+  simulated  INTEGER NOT NULL,
+  arrivals   INTEGER NOT NULL DEFAULT 0,
+  departures INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (sector, hour, simulated)
+) WITHOUT ROWID;
+
+-- Sa herë është përdorur çdo vend (harta e nxehtësisë)
+CREATE TABLE IF NOT EXISTS spot_usage (
+  spot_id    INTEGER NOT NULL REFERENCES spots(id) ON DELETE CASCADE,
+  simulated  INTEGER NOT NULL,
+  arrivals   INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (spot_id, simulated)
+) WITHOUT ROWID;
+
+-- Vende të posaçme: 'accessible' (aftësi të kufizuara) ose 'ev' (karikim)
+CREATE TABLE IF NOT EXISTS spot_features (
+  spot_id    INTEGER PRIMARY KEY REFERENCES spots(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('accessible','ev'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_started ON parking_sessions(started_at);

@@ -20,7 +20,7 @@ const SpotList = (window.SpotList = (() => {
       for (let k = lot.aisles - 1; k >= 0; k--) {
         const r = ParkGeo.laneRange(lot, k, o.level);
         let cells = "";
-        for (let n = r.from; n <= r.to; n++) cells += `<button type="button" data-key="${lot.id}-P${n}">P${n}</button>`;
+        for (let n = r.from; n <= r.to; n++) cells += `<button type="button" data-key="${lot.id}-P${n}">P${n}${{ ev: " ⚡", accessible: " ♿" }[Data.features[`${lot.id}-P${n}`]] || ""}</button>`;
         lanes.push(`<section><h4>Korsia ${ParkGeo.laneNo(lot, k)}</h4><div class="spot-cells">${cells}</div></section>`);
       }
       stage.innerHTML = `<div class="spot-list">

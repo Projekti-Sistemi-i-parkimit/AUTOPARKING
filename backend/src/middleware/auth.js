@@ -49,6 +49,18 @@ function requireAdmin(db) {
   };
 }
 
+// A vjen kërkesa nga një admin/operator i kyçur? (nuk e refuzon kërkesën)
+function staffCheck(db) {
+  const find = db.prepare(
+    `SELECT s.expires_at FROM admin_sessions s JOIN admin_users u ON u.id = s.admin_user_id
+     WHERE s.token_hash = ? AND u.must_change_password = 0`);
+  return (req) => {
+    const token = bearerToken(req);
+    const row = token ? find.get(hashToken(token)) : null;
+    return !!row && new Date(row.expires_at).getTime() > Date.now();
+  };
+}
+
 // RBAC: lejon vetëm rolet e dhëna (p.sh. requireRole('admin')).
 function requireRole(...roles) {
   return (req, res, next) => {
@@ -113,4 +125,4 @@ function optionalVisitor(db) {
   };
 }
 
-module.exports = { requireAdmin, requireRole, requireApiKey, requireVisitor, optionalVisitor };
+module.exports = { staffCheck, requireAdmin, requireRole, requireApiKey, requireVisitor, optionalVisitor };

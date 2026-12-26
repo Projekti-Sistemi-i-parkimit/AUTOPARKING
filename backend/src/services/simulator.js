@@ -35,6 +35,7 @@ function createSimulator(db, parking, { tickMs = 5000, random = Math.random } = 
     candidates: db.prepare(
       `SELECT s.spot_key FROM spots s JOIN spot_status st ON st.spot_id = s.id
        WHERE s.has_sensor = 0 AND st.status = 'free'
+         AND NOT EXISTS (SELECT 1 FROM spot_features f WHERE f.spot_id = s.id AND (f.kind = 'accessible' OR s.id % 2 = 0))
          AND NOT EXISTS (
            SELECT 1 FROM reservations r
            WHERE r.spot_id = s.id AND r.status IN ('reserved','active')

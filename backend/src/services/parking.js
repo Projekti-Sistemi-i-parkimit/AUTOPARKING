@@ -119,16 +119,72 @@ function createParkingService(db, config, hub) {
   // Me orar daljeje: tarifa për orë × orët e rezervuara (të rrumbullakuara
   // lart, min. 1 orë). Pa orar daljeje: tarifë fikse.
   const cents = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : d);
-  const tariff = () => ({
-    rate_cents: cents(config.reservationRateCents, 100),
-    open_cents: cents(config.reservationOpenCents, 300),
+  // Çmimi dhe orari mund të caktohen për çdo parking nga paneli (settings.pricing);
+  // pa cilësim vlejnë RESERVATION_* nga environment-i dhe orari 24 orë.
+  const readPricing = db.prepare("SELECT value FROM settings WHERE key = 'pricing'");
+  let priced = {};
+  try { priced = JSON.parse(readPricing.get()?.value || "{}"); } catch { /* cilësim i dëmtuar → parazgjedhjet */ }
+  const tariff = (sector) => ({
+    rate_cents: cents(priced[sector]?.rate_cents, cents(config.reservationRateCents, 100)),
+    open_cents: cents(priced[sector]?.open_cents, cents(config.reservationOpenCents, 300)),
     currency: "EUR",
   });
-  function priceFor(start, end) {
-    const t = tariff();
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const hoursOf = (sector) => ({ opens: priced[sector]?.opens || "00:00", closes: priced[sector]?.closes || "00:00" });
+  const pricing = () => Object.fromEntries(
+    db.prepare("SELECT DISTINCT sector FROM spots ORDER BY sector").all().map(({ sector }) => [sector, { ...tariff(sector), ...hoursOf(sector) }]));
+  function setPricing(sector, body) {
+    const next = {};
+    for (const k of ["rate_cents", "open_cents"]) {
+      if (!Number.isInteger(body[k]) || body[k] < 0 || body[k] > 100_000) throw new HttpError(400, "Çmimi duhet të jetë mes 0 dhe 1000 €");
+      next[k] = body[k];
+    }
+    for (const k of ["opens", "closes"]) {
+      if (!HHMM.test(body[k] || "")) throw new HttpError(400, "Orari duhet të jetë si 08:00");
+      next[k] = body[k];
+    }
+    priced = { ...priced, [sector]: next };
+    db.prepare("INSERT INTO settings (key, value) VALUES ('pricing', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(priced));
+    hub.broadcast("pricing", pricing());
+    return next;
+  }
+  // Orë e njëjtë hapjeje dhe mbylljeje = hapur 24 orë; mbyllja mund të jetë pas mesnate
+  function isOpenAt(sector, ts) {
+    const { opens, closes } = hoursOf(sector);
+    if (opens === closes) return true;
+    const d = new Date(ts), m = d.getHours() * 60 + d.getMinutes();
+    const [a, b] = [opens, closes].map((x) => +x.slice(0, 2) * 60 + +x.slice(3));
+    return a < b ? m >= a && m < b : m >= a || m < b;
+  }
+  function priceFor(start, end, sector) {
+    const t = tariff(sector);
     if (end == null) return t.open_cents;
     return Math.max(1, Math.ceil((end - start) / 3600_000)) * t.rate_cents;
   }
+  // ---------- Qëndrimi pa rezervim (parkingjet online) ----------
+  // 15 minutat e para falas, pastaj tarifa për orë e parkingut, e rrumbullakuar
+  // lart. Maketa, veturat e simuluara dhe rezervimet s'kanë këtë pagesë.
+  const GRACE_MS = 15 * 60_000, EXIT_MS = 15 * 60_000;   // EXIT_MS: koha për të dalë pas pagesës
+  const coveredBy = db.prepare("SELECT 1 FROM reservations WHERE spot_id = ? AND status = 'active' AND plate = ? LIMIT 1");
+  function sessionFee(session, spot, now = Date.now()) {
+    const free = { cents: 0, rate_cents: tariff(spot.sector).rate_cents, free_until: session.started_at + GRACE_MS, covered: false, paid_at: session.paid_at || null };
+    if (spot.has_sensor || session.plate === "-" || session.phone === "sim") return { ...free, covered: true };
+    if (coveredBy.get(spot.id, session.plate)) return { ...free, covered: true };
+    if (session.paid_at && now - session.paid_at <= EXIT_MS) return free;
+    const used = now - session.started_at;
+    const total = used <= GRACE_MS ? 0 : Math.ceil(used / 3600_000) * free.rate_cents;
+    return { ...free, cents: Math.max(0, total - (session.paid_at ? session.amount_cents || 0 : 0)) };
+  }
+  function paySession(spot, session, method) {
+    const now = Date.now(), fee = sessionFee(session, spot, now);
+    if (fee.cents > 0) {
+      const before = session.paid_at ? session.amount_cents || 0 : 0;
+      db.prepare("UPDATE parking_sessions SET amount_cents = ?, paid_at = ?, pay_method = ? WHERE id = ?").run(before + fee.cents, now, method, session.id);
+      hub.broadcast("session_paid", { key: spot.spot_key });
+    }
+    return { paid_cents: fee.cents, exit_until: now + EXIT_MS };
+  }
+
   // E paguar = ka pagesë të regjistruar OSE s'ka shumë për t'u paguar
   // (rezervim falas / rresht i vjetër para faturimit).
   const isPaid = (r) => !r.amount_cents || r.paid_at != null;
@@ -254,6 +310,9 @@ function createParkingService(db, config, hub) {
       }
       q.startSession.run(spot.id, "Vizitor", "-", now, null, null, null, null);
     } else if (open && status === "free") {
+      // Vetura iku pa paguar qëndrimin: shuma mbetet e shënuar si e papaguar
+      const fee = sessionFee(open, spot, now);
+      if (fee.cents > 0 && !open.paid_at) db.prepare("UPDATE parking_sessions SET amount_cents = ? WHERE id = ?").run(fee.cents, open.id);
       q.endSession.run(now, open.id);
       q.completeReservation.run(now, spot.id);
     }
@@ -602,6 +661,10 @@ function createParkingService(db, config, hub) {
   }
   const gateState = () => ({ status: combine(), gates: { ...gates } });
 
+  // Dëgjuesit e brendshëm të ndryshimeve (services/intelligence.js)
+  const listeners = [];
+  const onChanges = (fn) => listeners.push(fn);
+
   // Zbaton matjet dhe njofton klientët SSE vetëm për ndryshimet reale.
   function ingest(items, opts) {
     const changes = applyReadings(items, opts);
@@ -610,6 +673,7 @@ function createParkingService(db, config, hub) {
     }
     if (changes.length) {
       hub.broadcast("stats", stats(), "global");
+      for (const fn of listeners) fn(changes);
     }
     return changes;
   }
@@ -617,7 +681,7 @@ function createParkingService(db, config, hub) {
   return {
     classify, ingest, applyReadings, expireReservations, sweepOfflineSensors,
     stats, stateSnapshot, registerScan, refuseAnonymousScan, setGate, gateState,
-    tariff, priceFor, isPaid, payReservation, UNPAID_MSG,
+    tariff, priceFor, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, isPaid, payReservation, UNPAID_MSG,
   };
 }
 

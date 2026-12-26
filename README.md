@@ -189,6 +189,9 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │   │   ├── js/app.js        # Pamjet: ballina, harta, QR, gjej veturën, rezervo, fatura
 │   │   ├── js/map2d.js      # Harta 2D
 │   │   ├── js/scene3d.js    # Skena 3D (three.js) — e njëjta për të 4 parkingjet
+│   │   ├── js/demo.js       # Demonstrimi kinematografik + sensorët realë (#/demo)
+│   │   ├── js/advisor.js    # «Ku të parkoj?»: rekomandimi, parashikimi, kujtesat
+│   │   ├── js/traffic3d.js  # Veturat që hyjnë e dalin live në 3D
 │   │   ├── js/site3d.js     # Mjedisi 3D i ParkSmart3D: garazhi, parkingu i jashtëm, ndërtesa
 │   │   ├── js/vegetation3d.js # Pemët dhe shkurret
 │   │   ├── js/listview.js   # Lista e vendeve (pamja e tretë)

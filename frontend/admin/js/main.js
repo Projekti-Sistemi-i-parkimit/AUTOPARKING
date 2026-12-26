@@ -21,8 +21,9 @@ const Live = (window.Live = {
   connect() {
     if (this.es) return;
     this.es = new EventSource("/api/realtime"); // rilidhje automatike nga shfletuesi
-    this.es.onopen = () => this.setStatus(true);
-    this.es.onerror = () => this.setStatus(false);
+    let lost = false;
+    this.es.onopen = () => { this.setStatus(true); if (lost) this.push(); lost = false; };
+    this.es.onerror = () => { lost = true; this.setStatus(false); };
     const on = (name, fn) => this.es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { /* bosh */ } fn(d || {}); });
 
     on("spot_update", (d) => {
@@ -67,7 +68,7 @@ const Live = (window.Live = {
 
   setStatus(on) {
     UI.$("liveChip").classList.toggle("on", on);
-    UI.$("liveText").textContent = on ? "Live" : "Offline";
+    UI.$("liveText").textContent = on ? "Live" : "Pa lidhje";
   },
 
   // Rifreskim i buferuar — shmang render-e të shumëfishta për breshëri ngjarjesh.
@@ -107,7 +108,7 @@ const Router = (window.Router = {
   // Arduino", që të mos fshihet log-u serial, dhe jo kur ka dritare të hapur).
   // Seksionet me fusha kërkimi/filtra (Vendet, Vizitorët) rifreskojnë vetëm
   // të dhënat përmes Admin.onLive — fusha ku po shkruhet nuk preket.
-  LIVE: ["overview", "reservations", "sensors", "gate"],
+  LIVE: ["reservations", "sensors", "gate"],
   liveUpdate() {
     if (!Shell.entered || !UI.$("modal").hidden) return;
     if (Admin.onLive) Admin.onLive();
@@ -203,6 +204,7 @@ Shell.init();
   UI.serverPublicUrl = pub;
   if (pub) UI.$("publicLink").href = pub + "/";
   else UI.$("publicLink").hidden = true;
+  if (cfg?.pricing) UI.pricing = cfg.pricing;
   if (cfg?.tariff && Number.isFinite(cfg.tariff.rate_cents)) UI.tariff = cfg.tariff;
   // Paneli i lidhur me një server tjetër (cloud): trego qartë me cilin
   if (site?.mode === "gateway" && pub) {

@@ -150,7 +150,7 @@ module.exports = function visitorRoutes(db, parking, hub) {
 
     const spot = db
       .prepare(
-        `SELECT s.id, s.has_sensor, st.status FROM spots s JOIN spot_status st ON st.spot_id = s.id
+        `SELECT s.id, s.sector, s.has_sensor, st.status FROM spots s JOIN spot_status st ON st.spot_id = s.id
          WHERE s.spot_key = ?`
       )
       .get(key);
@@ -161,7 +161,8 @@ module.exports = function visitorRoutes(db, parking, hub) {
     parking.expireReservations();
 
     // Fatura: shuma llogaritet tani dhe nuk ndryshon më
-    const amount = parking.priceFor(start, end);
+    if (!parking.isOpenAt(spot.sector, start)) throw new HttpError(409, "Parkingu është i mbyllur në atë orë — zgjidh një orë tjetër");
+    const amount = parking.priceFor(start, end, spot.sector);
 
     // Intervali efektiv i bllokimit (pa orar → deri 24h nga fillimi)
     const effEnd = end !== null ? end : start + OPEN_HOLD_MS;
@@ -297,8 +298,8 @@ module.exports = function visitorRoutes(db, parking, hub) {
     const mineArg = req.visitor ? req.visitor.id : plate;
     const rows = db
       .prepare(
-        `SELECT s.spot_key AS key, s.sector, s.label, s.has_sensor, st.status,
-                p.plate, p.started_at, p.verified_at, p.planned_until
+        `SELECT s.spot_key AS key, s.id AS spot_id, s.sector, s.label, s.has_sensor, st.status,
+                p.plate, p.started_at, p.verified_at, p.planned_until, p.phone, p.amount_cents, p.paid_at
          FROM parking_sessions p
          JOIN spots s ON s.id = p.spot_id
          JOIN spot_status st ON st.spot_id = s.id
@@ -318,7 +319,10 @@ module.exports = function visitorRoutes(db, parking, hub) {
       )
       .get(mineArg, Date.now() - 3 * 60_000);
     res.json({
-      data: rows.map((r) => ({ ...r, has_sensor: !!r.has_sensor })),
+      data: rows.map(({ spot_id, phone, amount_cents, paid_at, ...r }) => ({
+        ...r, has_sensor: !!r.has_sensor,
+        fee: parking.sessionFee({ plate: r.plate, started_at: r.started_at, phone, amount_cents, paid_at }, { id: spot_id, sector: r.sector, has_sensor: r.has_sensor }),
+      })),
       pending: pending || null,
     });
   });
@@ -328,7 +332,29 @@ module.exports = function visitorRoutes(db, parking, hub) {
   // Vend me sensor: lirimi vjen nga sensori kur vetura largohet realisht —
   // këtu vetëm hiqet nga llogaria (verifikimi për barrierën mbetet i vlefshëm).
   // Mysafir: { plate } — duhet të përputhet me targën e qëndrimit.
+  const myOpen = (req) => {
+    const row = db
+      .prepare(
+        `SELECT p.*, s.spot_key, s.sector, s.has_sensor FROM parking_sessions p JOIN spots s ON s.id = p.spot_id
+         WHERE s.spot_key = ? AND p.ended_at IS NULL
+           AND ${req.visitor ? "p.visitor_id = ?" : "p.visitor_id IS NULL AND p.plate = ?"}`
+      )
+      .get(req.params.key, req.visitor ? req.visitor.id : guestPlate(req));
+    if (!row) throw new HttpError(404, "Nuk keni veturë të parkuar në këtë vend");
+    return { row, spot: { id: row.spot_id, spot_key: row.spot_key, sector: row.sector, has_sensor: row.has_sensor } };
+  };
+  // POST /api/my/parking/:key/pay { method } — pagesa e qëndrimit pa rezervim.
+  // DEMO si pagesat e tjera: simulohet, pa të dhëna kartele.
+  router.post("/my/parking/:key/pay", who, (req, res) => {
+    const { row, spot } = myOpen(req);
+    const method = (req.body || {}).method === "ebanking" ? "ebanking" : "card";
+    res.json({ ok: true, key: row.spot_key, ...parking.paySession(spot, row, method) });
+  });
+
   router.post("/my/parking/:key/leave", who, (req, res) => {
+    const { row: mine, spot } = myOpen(req);
+    const fee = parking.sessionFee(mine, spot);
+    if (fee.cents > 0) throw new HttpError(402, "Paguaj qëndrimin para se të dalësh", { code: "session_unpaid", key: mine.spot_key, amount_cents: fee.cents });
     const row = db
       .prepare(
         `SELECT p.id, s.spot_key, s.has_sensor FROM parking_sessions p JOIN spots s ON s.id = p.spot_id

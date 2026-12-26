@@ -214,7 +214,7 @@ const Flow = (window.Flow = {
           <div class="field" id="${p}EndField" hidden><label for="${p}End">Ora e planifikuar e daljes</label>
             <input type="time" id="${p}End" value="${UI.hm(Date.now() + 2 * 3600_000)}"></div>
         </details>
-        <div class="price-line"><span>Fatura e rezervimit <small id="${p}PriceNote">tarifë fikse · pa orar daljeje</small></span><b id="${p}Price">${UI.money(UI.tariff.open_cents)}</b></div>
+        <div class="price-line"><span>Fatura e rezervimit <small id="${p}PriceNote">tarifë fikse · pa orar daljeje</small></span><b id="${p}Price">${UI.money(UI.tariffOf(key).open_cents)}</b></div>
         <button class="btn btn-primary btn-block btn-lg" id="${p}Btn" type="submit">✓ ${API.identity() ? "Po, rezervo" : "Rezervo"}${key ? " " + UI.esc(key) : ""}</button>
         <p class="hint center mt">Pa regjistrim. Fatura paguhet online sapo rezervon (ose më vonë me QR-në e saj) — pa pagesë rampa nuk hapet.</p>
       </form>`;
@@ -239,11 +239,12 @@ const Flow = (window.Flow = {
     };
     // Çmimi llogaritet njësoj si në server: orë × tarifë, ose tarifë fikse pa orar
     const paintPrice = () => {
-      const w = when(), t = UI.tariff;
+      const w = when(), t = UI.tariffOf(key || el("Spot")?.value);
       const hours = w.end ? Math.max(1, Math.ceil((w.end - w.start) / 3600_000)) : null;
       el("Price").textContent = UI.money(hours ? hours * t.rate_cents : t.open_cents);
       el("PriceNote").textContent = hours ? `${hours} orë × ${UI.money(t.rate_cents)}` : "tarifë fikse · pa orar daljeje";
     };
+    if (!key) el("Spot").addEventListener("change", paintPrice);
     paintPrice();
     const syncWhen = () => {
       touched = true;
@@ -281,12 +282,45 @@ const Flow = (window.Flow = {
     };
   },
 
+  // Dalja nga një vend online. Kur qëndrimi ka për të paguar, paguhet këtu
+  // dhe dalja vazhdon vetë. Kthen true kur vendi u lirua.
+  async leave(key) {
+    try { await API.leaveParking(key); return true; }
+    catch (e) {
+      if (e.code !== "session_unpaid") throw e;
+      return new Promise((resolve) => {
+        const p = Data.mine.parking.find((x) => x.key === key);
+        UI.modal(`
+          <h3>Paguaj qëndrimin</h3>
+          <p class="m-sub">Vendi <b class="mono">${UI.esc(key)}</b>${p ? ` · ${UI.fmtDur(Date.now() - p.started_at)}` : ""}</p>
+          <div class="price-line big"><span>Për të paguar</span><b>${UI.money(e.data.amount_cents)}</b></div>
+          <div class="pay-methods">
+            <label class="pay-opt"><input type="radio" name="stM" value="card" checked><span><b>Kartelë bankare</b><small>Visa · Mastercard</small></span></label>
+            <label class="pay-opt"><input type="radio" name="stM" value="ebanking"><span><b>E-banking</b><small>transfer nga banka jote</small></span></label>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" id="stPay">Paguaj dhe dil</button>
+          <p class="hint center mt">Pagesë demonstruese (simulim) — nuk kërkohen dhe nuk ruhen të dhëna kartele.</p>
+          <div id="stAlert"></div>`);
+        UI.onModalClose = () => resolve(false);
+        UI.$("stPay").onclick = async (ev) => {
+          ev.target.disabled = true;
+          try {
+            await API.payParking(key, document.querySelector('input[name="stM"]:checked').value);
+            await API.leaveParking(key);
+            UI.onModalClose = null; UI.closeModal(); resolve(true);
+          } catch (err) { UI.$("stAlert").innerHTML = `<div class="alert error mt">${UI.esc(err.message)}</div>`; ev.target.disabled = false; }
+        };
+      });
+    }
+  },
+
   // Dritarja e shpejtë: "Rezervo vendin B-P7" → një prekje për shoferin e njohur.
   reserve(key) {
     const lot = UI.lotOf(key);
     UI.modal(`
       <h3>Rezervo vendin <span class="mono">${UI.esc(key)}</span></h3>
       <p class="m-sub">${lot.name} · ${lot.title} · ${ParkGeo.floorLabel(key)}</p>
+      ${Data.features[key] ? `<div class="alert info">${Data.features[key] === "ev" ? "Ky vend ka karikues: është për vetura elektrike." : "Ky vend është për persona me aftësi të kufizuara. Rezervoje vetëm nëse ke leje."}</div>` : ""}
       ${this.reserveFormHtml("fr", { key })}`);
     this.bindReserveForm("fr", { key, onDone: (r) => this.reserved(r) });
   },
@@ -442,6 +476,8 @@ const Flow = (window.Flow = {
 const Viewer = (window.Viewer = {
   scene: null, host: null, lotId: null, opts: {}, level: 0, selected: null, token: 0,
   route2d: null, // vendi drejt të cilit është vizatuar rruga (mbahet edhe kur ndërrohet 3D ↔ 2D)
+  savedMode: () => (["2d", "list"].includes(localStorage.getItem("pi_view_mode")) ? localStorage.getItem("pi_view_mode") : "3d"),
+  phase: localStorage.getItem("pi_phase") || "auto",
   mode: ["2d", "list"].includes(localStorage.getItem("pi_view_mode")) ? localStorage.getItem("pi_view_mode") : "3d",
   module: null, note: "",
 
@@ -453,6 +489,8 @@ const Viewer = (window.Viewer = {
     this.level = opts.level || 0;
     this.selected = opts.selected || null;
     this.route2d = null;
+    this.mode = opts.cinema ? "3d" : this.savedMode();   // ballina është gjithmonë 3D
+    host.classList.toggle("cinema", !!opts.cinema);
     const lot = LOTS[lotId];
     host.classList.add("viewer");
     host.innerHTML = `
@@ -464,6 +502,7 @@ const Viewer = (window.Viewer = {
             `<button type="button" data-level="${i}">K${i + 1}</button>`).join("")}</div>` : ""}
           <div class="seg"><button type="button" data-mode="3d">3D</button><button type="button" data-mode="2d">2D</button><button type="button" data-mode="list">Lista</button></div>
           <button type="button" class="tool" data-v="reset" title="Rikthe pamjen" aria-label="Rikthe pamjen">⟲</button>
+          <button type="button" class="tool" data-v="phase" title="Ora e ditës" aria-label="Ora e ditës"></button>
           <button type="button" class="tool" data-v="rotate" title="Rrotullim automatik" aria-label="Rrotullim automatik">↻</button>
           ${opts.drive !== false ? `<button type="button" class="tool wide" data-v="drive" title="Vozit vetë nga hyrja deri te vendi">🚗 Vozit</button>` : ""}
           <button type="button" class="tool" data-v="full" title="Ekran i plotë" aria-label="Ekran i plotë">⛶</button>
@@ -484,6 +523,13 @@ const Viewer = (window.Viewer = {
       this.route2d = null;
       this.scene?.clearRoute(); this.scene?.resetView();
       if (!this.scene) this.render2d();
+    };
+    q("phase").onclick = () => {
+      const order = ["auto", "day", "dusk", "night"];
+      this.phase = order[(order.indexOf(this.phase) + 1) % 4];
+      localStorage.setItem("pi_phase", this.phase);
+      this.scene?.setPhase(this.phase);
+      this.syncTools();
     };
     q("rotate").onclick = (e) => {
       const on = !e.currentTarget.classList.contains("on");
@@ -517,14 +563,20 @@ const Viewer = (window.Viewer = {
         if (!mod.webglAvailable()) throw new Error("WebGL s'mbështetet");
         stage.innerHTML = "";
         this.scene = new mod.ParkingScene(stage, {
-          lotId: this.lotId,
+          lotId: this.lotId, phase: this.opts.cinema && this.phase === "auto" && document.documentElement.dataset.theme === "dark" && mod.phaseNow() === "day" ? "dusk" : this.phase, ...(this.opts.cinema ? { offset: 0.17, fit: 0.02 } : stage.closest(".stage-map") ? { offset: -0.12, fit: 0.1 } : {}),
           onSelect: (key) => { this.selected = key; this.opts.onSelect?.(key); },
           onPark: (key) => this.opts.onPark?.(key),
           getPlate: () => API.identity()?.plate,
           onLevel: (n) => { if (n >= 0) { this.level = n; this.syncTools(); } },
-          onDrive: (on) => this.host?.querySelector('[data-v="drive"]')?.classList.toggle("on", on),
+          onDrive: (on) => { this.host?.querySelector('[data-v="drive"]')?.classList.toggle("on", on); document.body.classList.toggle("driving", on); },
         });
-        if (LOTS[this.lotId].floors > 1) this.scene.setLevel(this.level, false);
+        if (LOTS[this.lotId].floors > 1) this.scene.setLevel(this.opts.cinema ? -1 : this.level, false);
+        this.scene.setFeatures(Data.features);
+        if (this.opts.cinema) {                        // rrota e miut lëviz faqen, jo kamerën
+          this.scene.controls.enableZoom = false;
+          this.scene.renderer.domElement.style.touchAction = "pan-y";
+          if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { this.scene.setAutoRotate(true); this.scene.controls.autoRotateSpeed = 0.28; }
+        }
         this.applyGates();
         this.note = "Tërhiq për të rrotulluar · rrotëz/dy gishta për zmadhim";
       } catch (e) {
@@ -542,10 +594,21 @@ const Viewer = (window.Viewer = {
     this.opts.onReady?.(this);
   },
 
-  setMode(mode) {
+  async setMode(mode) {
     if (mode === this.mode) return;
+    const stage = this.host?.querySelector('[data-v="stage"]'), scene = this.scene;
     this.mode = mode;
     localStorage.setItem("pi_view_mode", mode);
+    this.syncTools();
+    // 3D → plan: kamera ngrihet mbi parking dhe planimetria shfaqet në vend të saj
+    if (scene && !scene.drive?.on && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const my = ++this.token;
+      scene.topView(620);
+      stage.classList.add("leaving");
+      await new Promise((ok) => setTimeout(ok, 640));
+      stage.classList.remove("leaving");
+      if (my !== this.token) return;
+    }
     this.build();
   },
 
@@ -562,7 +625,9 @@ const Viewer = (window.Viewer = {
     this.host.querySelectorAll("[data-level]").forEach((b) => b.classList.toggle("on", +b.dataset.level === this.level));
     const note = this.host.querySelector('[data-v="note"]');
     if (note) note.textContent = this.note;
-    for (const n of ["rotate", "drive"]) {
+    const ph = this.host.querySelector('[data-v="phase"]');
+    if (ph) { ph.textContent = { auto: "◐ Auto", day: "☀ Ditë", dusk: "◒ Muzg", night: "☾ Natë" }[this.phase]; ph.classList.add("wide"); }
+    for (const n of ["rotate", "drive", "phase"]) {
       const b = this.host.querySelector(`[data-v="${n}"]`);
       if (b) b.disabled = this.mode !== "3d";
     }
@@ -661,6 +726,7 @@ const Viewer = (window.Viewer = {
 
   destroy() {
     this.token++;
+    document.body.classList.remove("driving");
     if (this.scene) { try { this.scene.dispose(); } catch { /* ignorohet */ } this.scene = null; }
     this.host = null;
     this.route2d = null;
@@ -680,8 +746,9 @@ const Live = (window.Live = {
 
   connect() {
     this.es = new EventSource("/api/realtime"); // rilidhje automatike nga shfletuesi
-    this.es.onopen = () => this.setStatus(true);
-    this.es.onerror = () => this.setStatus(false);
+    let lost = false;
+    this.es.onopen = () => { this.setStatus(true); if (lost) this.refreshAnd(true); lost = false; };   // ngjarjet e humbura merren sërish
+    this.es.onerror = () => { lost = true; this.setStatus(false); };
     const on = (name, fn) => this.es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { /* bosh */ } fn(d || {}); });
 
     on("spot_update", (d) => {
@@ -690,7 +757,9 @@ const Live = (window.Live = {
       if (API.identity() && (Data.isMine(d.key) || Data.mine.pending?.key === d.key || Data.myReservation(d.key))) this.refreshAnd(true);
       else this.push("spot");
     });
-    on("stats", (d) => { Data.stats = d; this.push("stats"); });
+    on("features", () => Data.loadFeatures());
+    on("pricing", (d) => { UI.pricing = d; });
+    on("stats", (d) => { Data.stats = d; this.push("stats"); Advisor.capacity(); });
     on("reservation", (d) => {
       // Maketa: LCD-ja në hartë njofton njësoj si ajo e vërteta
       if (String(d.key || "").startsWith("A-")) {
@@ -743,7 +812,8 @@ const Live = (window.Live = {
 
   setStatus(on) {
     UI.$("liveChip").classList.toggle("on", on);
-    UI.$("liveText").textContent = on ? "Live" : "Offline";
+    UI.$("liveText").textContent = on ? "Live" : "Pa lidhje";
+    document.body.classList.toggle("is-offline", !on);
   },
 
   // Rifreskim i buferuar — shmang render-e të shumëfishta për breshëri ngjarjesh.
@@ -777,7 +847,7 @@ const Router = (window.Router = {
   async go() {
     const r = this.parse();
     this.current = r;
-    const nav = { p: "qr", r: "reserve" }[r.route] || r.route;
+    const nav = { p: "qr", r: "reserve", demo: "" }[r.route] || r.route;
     document.querySelectorAll("#navLinks [data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === nav));
     Shell.closeMenu();
     await this.render();
@@ -789,9 +859,11 @@ const Router = (window.Router = {
     const r = this.current || { route: "home", q: {} };
     const seq = ++this.seq;
     this.live = null;
+    window.Demo?.close();
     Viewer.destroy();
     Shell.renderTabs();
     v.className = `view route-${r.route}`;
+    document.body.dataset.route = r.route;
     try {
       switch (r.route) {
         case "home": await Views.board(v, "home"); break;
@@ -801,6 +873,7 @@ const Router = (window.Router = {
         case "reserve": await Views.reserve(v, r.q); break;
         case "r": await Views.reservation(v, r.sub); break;
         case "qr": await Views.qr(v); break;
+        case "demo": await Demo.open(v); break;
         default: v.innerHTML = `<div class="card card-pad"><h3>404</h3><p class="muted">Faqja nuk u gjet.</p><a class="btn mt" href="#/">Kthehu te ballina</a></div>`;
       }
     } catch (e) {
@@ -826,6 +899,7 @@ window.addEventListener("hashchange", () => Router.go());
 const Shell = {
   renderTabs() {
     const el = UI.$("lotTabs");
+    if (!el) return;
     const route = Router.current?.route;
     const show = route === "home" || route === "map";
     el.hidden = !show;
@@ -833,7 +907,8 @@ const Shell = {
     el.innerHTML = Object.values(LOTS).map((lot) => {
       const c = Data.lotCounts(lot.id);
       return `<button type="button" role="tab" class="lot-tab ${lot.id === Views.lot ? "on" : ""}" data-lot="${lot.id}" aria-selected="${lot.id === Views.lot}">
-        <b data-short="P${lot.n}">${lot.name}</b><small>${c.unknown === c.total ? "Pa sinjal" : c.free + "/" + c.total}</small></button>`;
+        <i class="lt-n">P${lot.n}</i><span><b>${lot.title}</b><small>${c.unknown === c.total ? "Pa sinjal" : c.free + " vende të lira"}</small></span>
+        <em style="--p:${c.unknown === c.total ? 0 : Math.round((100 * (c.total - c.free - c.unknown)) / (c.total - c.unknown))}%"></em></button>`;
     }).join("");
     el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => Views.setLot(b.dataset.lot)));
   },
@@ -893,48 +968,42 @@ const Views = (window.Views = {
     if (this.sel && !this.sel.startsWith(this.lot + "-")) this.sel = null;
     Shell.renderTabs();
 
-    v.innerHTML = `
-      ${mode === "home" ? `<section class="welcome">
-          <div class="eyebrow" id="availability"></div>
-          <h1>Ku do të parkosh?</h1>
-          <div class="quick"><button class="btn" id="quickPark">Gjej vendin më të afërt <span>→</span></button>
-          <a href="#/reserve">Rezervo</a></div>
-        </section>
-        <div class="lot-heading"><h2>Parkingjet</h2><span>P2 · P3 · P4 virtuale</span></div>
-        <section class="lot-cards" id="lotCards"></section>` : `
-        <div class="page-head"><div><h1>Harta e parkingut</h1><p>Gjendja live e çdo vendi — e gjelbër i lirë, e kuqe i zënë. Kliko një vend për rrugën ose për ta rezervuar. Zgjidh pamjen 3D ose 2D.</p></div></div>`}
-      <section class="board ${mode}">
-        <div class="card" id="viewer"></div>
-        <aside class="board-side">
-          <div class="card card-pad" id="spotPanel"></div>
-          <div class="card card-pad" id="minePanel"></div>
-          ${mode === "home" ? `<div class="card card-pad" id="assistPanel"></div>` : `<div class="card card-pad" id="lotStats"></div>`}
-        </aside>
+    v.innerHTML = mode === "home" ? `
+      <section class="stage stage-home">
+        <div id="viewer"></div>
+        <div class="hero">
+          <p class="hero-live" id="availability"></p>
+          <h1>Parko pa kërkuar.</h1>
+          <p class="hero-sub">390 vende, një pamje e gjallë. Sistemi të zgjedh vendin dhe të çon deri aty.</p>
+          <div class="hero-cta"><button class="btn btn-primary btn-lg" id="quickPark">Gjej vendin tim</button><a class="btn btn-lg" href="#/map">Hap hartën</a></div>
+        </div>
+        <div class="lot-tabs" id="lotTabs" role="tablist" aria-label="Parkingjet"></div>
       </section>
-      ${mode === "home" ? `<section class="grid-3 mt" id="homeStats"></section>
-      <section class="card journey mt"><h2>Si funksionon?</h2>
-        <ol>
-          <li><b>Zgjidh vendin</b><small>në hartë, në listë ose me asistentin</small></li>
-          <li><b>Rezervo</b><small>mjafton targa, pa regjistrim</small></li>
-          <li><b>Paguaj faturën</b><small>online ose me QR-në e saj</small></li>
-          <li><b>Ndiq rrugën</b><small>nga hyrja deri te vendi</small></li>
-          <li><b>Parko dhe dil</b><small>barriera hapet vetë</small></li>
-        </ol>
-      </section>` : ""}`;
+      <div class="flow">
+        <section class="mine" id="minePanel"></section>
+        <section class="advisor" id="advisor"></section>
+        <section class="duo"><div class="panel" id="forecast"></div><div class="panel" id="assistPanel"></div></section>
+        <section class="pulse" id="homeStats"></section>
+      </div>` : `
+      <section class="stage stage-map">
+        <h1 class="sr">Harta e parkingut</h1>
+        <div id="viewer"></div>
+        <div class="lot-tabs" id="lotTabs" role="tablist" aria-label="Parkingjet"></div>
+        <aside class="sheet" id="sheet"><div id="spotPanel"></div><div id="minePanel"></div></aside>
+      </section>`;
+    Shell.renderTabs();
 
     const paint = () => {
-      if (mode === "home") { this.paintLotCards(); this.paintHomeStats(); }
-      else UI.$("lotStats").innerHTML = this.lotStatsHtml(this.lot);
+      if (mode === "home") { this.paintAvailability(); this.paintHomeStats(); }
       this.paintSpotPanel();
       this.paintMinePanel();
     };
     paint();
     if (mode === "home") {
       this.paintAssistant();
-      UI.$("quickPark").onclick = () => {
-        const key = this.pickNearest(false);
-        if (key) this.showOnMap(key);
-      };
+      UI.$("quickPark").onclick = () => Advisor.focus();
+      Advisor.mount(UI.$("advisor"));
+      Advisor.forecast(UI.$("forecast"), this.lot);
     }
 
     Router.live = (kind) => {
@@ -951,8 +1020,8 @@ const Views = (window.Views = {
     await Viewer.mount(UI.$("viewer"), this.lot, {
       selected: this.sel,
       level: this.sel ? ParkGeo.levelOf(this.sel) : 0,
-      gates: Live.gates,
-      onSelect: (key) => { this.sel = key; this.routeInfo = null; this.paintSpotPanel(); },
+      gates: Live.gates, cinema: mode === "home",
+      onSelect: (key) => { if (mode === "home") { this.sel = key; location.hash = "#/map"; return; } this.sel = key; this.routeInfo = null; this.paintSpotPanel(); },
       onPark: (key) => this.parkHere(key),
       onReady: () => {
         // «Shih në hartë» nga një faqe tjetër → vizato menjëherë rrugën deri te vendi
@@ -968,95 +1037,34 @@ const Views = (window.Views = {
     });
   },
 
-  paintLotCards() {
-    const el = UI.$("lotCards");
+  paintAvailability() {
+    const el = UI.$("availability");
     if (!el) return;
-    const count = Data.lotCounts(this.lot);
-    UI.$("availability").textContent = LOTS[this.lot].name + "  ·  " + (count.unknown === count.total ? "Pa sinjal" : count.free + " vende të lira");
-    UI.$("quickPark").disabled = !count.free;
-    el.innerHTML = Object.values(LOTS).map((lot) => {
-      const c = Data.lotCounts(lot.id);
-      const known = c.total - c.unknown;
-      const pct = known ? Math.round(((c.occupied + c.reserved) / known) * 100) : 0;
-      const offline = lot.id === "A" && c.unknown === c.total;
-      return `<button type="button" class="card lot-card ${lot.id === this.lot ? "on" : ""}" data-lot="${lot.id}">
-        <img class="lot-photo" src="assets/home-lot-${lot.n}.jpg" alt="">
-        <span class="lc-main"><b>${lot.name}</b><small>${lot.title}</small></span>
-        <span class="lc-num">${offline ? "—" : c.free}<small>${offline ? "Pa sinjal" : "/ " + c.total + " të lira"}</small></span>
-        <span class="lc-bar"><i style="width:${offline ? 0 : pct}%"></i></span>
-        <span class="lc-tag ${lot.online ? "online" : "phys"}">${offline ? "Pa sinjal" : lot.tag}</span>
-      </button>`;
-    }).join("");
-    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = async () => {
-      await this.setLot(b.dataset.lot);
-      requestAnimationFrame(() => UI.$("viewer")?.scrollIntoView({block:"start", behavior:"smooth"}));
-    }));
+    const all = Object.keys(LOTS).map((id) => Data.lotCounts(id)).reduce((a, c) => ({ free: a.free + c.free, known: a.known + c.total - c.unknown }), { free: 0, known: 0 });
+    el.innerHTML = `<b>${all.free}</b><span>vende të lira tani</span>`;
   },
 
+  // Pulsi i qytetit: çdo vend i vërtetë i sistemit si një pikë, live
   paintHomeStats() {
     const el = UI.$("homeStats");
     if (!el) return;
-    const s = Data.stats || { total: 0, free: 0, occupied: 0, unknown: 0, reserved: 0, occupancy_pct: 0 };
-    const { barrier, events } = this.extras;
-    const EV = { entry: ["free", "Hyrje"], exit: ["unknown", "Dalje"], denied: ["occupied", "Refuzuar"], full: ["reserved", "Plot"] };
-    el.innerHTML = `
-      <div class="card card-pad">
-        <h3>Zënia e përgjithshme</h3>
-        <div class="ring" style="--p:${s.occupancy_pct}"><div><span><b>${s.occupancy_pct}%</b><small>e zënë</small></span></div></div>
-        <div class="bars">${Object.values(LOTS).map((lot) => {
-          const c = Data.lotCounts(lot.id);
-          const known = c.total - c.unknown;
-          const pct = known ? Math.round(((c.occupied + c.reserved) / known) * 100) : 0;
-          return `<div class="bar-row"><span>${lot.name}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><b>${pct}%</b></div>`;
-        }).join("")}</div>
-      </div>
-      <div class="card card-pad">
-        <h3>Barriera &amp; ngjarjet e fundit <small class="muted">· Parking 1</small></h3>
-        ${barrier ? `<div class="row-item"><span class="muted small">Barrierat</span><span class="gate-pair">${[["in", "Hyrja"], ["out", "Dalja"]].map(([g, name]) => {
-          const st = Live.gates[g] || "closed";
-          return `<span class="badge ${st}">${name}: ${st === "open" ? "hapur" : st === "closed" ? "mbyllur" : "gabim"}</span>`;
-        }).join("")}</span></div>` : ""}
-        <div class="list-rows">
-          ${events.length ? events.map((e) => {
-            // "A-P3 · vend i rezervuar — skanim i refuzuar" → vendi + shënimi
-            const [where, ...rest] = String(e.details || "").split(" · ");
-            const refusedScan = e.type === "denied" && /rezervuar/.test(e.details || "");
-            const ev = refusedScan ? ["reserved", "Vend i rezervuar"] : EV[e.type] || ["unknown", e.type];
-            return `
-            <div class="row-item"><span><span class="badge ${ev[0]}">${UI.esc(ev[1])}</span>
-              ${where ? `<span class="mono small">${UI.esc(where)}</span>` : ""}${rest.length ? ` <span class="muted small">${UI.esc(refusedScan ? "skanim i refuzuar" : rest.join(" · "))}</span>` : ""}${e.plate ? ` <span class="mono small">${UI.esc(e.plate)}</span>` : ""}</span>
-              <span class="muted small">${UI.fmtDt(e.created_at)}</span></div>`;
-          }).join("")
-          : `<p class="muted small" style="padding:10px 0">Ende pa ngjarje hyrje/dalje.</p>`}
-        </div>
-        <p class="hint mt">Rregulli i maketës: barriera e daljes hapet vetëm për veturat që e kanë skanuar QR-kodin e vendit. Vendin e rezervuar e verifikon vetëm rezervuesi — të tjerët njoftohen të ndërrojnë vend.</p>
-      </div>
-      <div class="card card-pad">
-        <h3>Qëndrimet e fundit</h3>
-        <div class="list-rows">
-          ${Data.state.sessions.slice(0, 6).map((ss) => `
-            <div class="row-item"><span><b>${UI.esc(ss.key)}</b> <span class="muted small">${UI.esc(ss.name || "Vizitor")}</span>
-              ${ss.key.startsWith("A-") && !ss.end ? `<span class="badge ${ss.verified ? "free" : "reserved"}">${ss.verified ? "QR ✓" : "pa QR"}</span>` : ""}</span>
-              <span class="muted small">${UI.fmtDur((ss.end || Date.now()) - ss.start)}${ss.end ? "" : " ●"}</span></div>`).join("")
-            || `<p class="muted small" style="padding:10px 0">Ende pa qëndrime.</p>`}
-        </div>
-      </div>`;
-  },
-
-  lotStatsHtml(lotId) {
-    const c = Data.lotCounts(lotId);
-    const known = c.total - c.unknown;
-    const pct = known ? Math.round(((c.occupied + c.reserved) / known) * 100) : 0;
-    return `
-      <h3>Zënia · ${LOTS[lotId].name}</h3>
-      <div class="ring" style="--p:${pct}"><div><span><b>${pct}%</b><small>e zënë</small></span></div></div>
-      <div class="list-rows">
-        <div class="row-item"><span>Gjithsej</span><b>${c.total}</b></div>
-        <div class="row-item"><span>Të lira</span><b style="color:var(--success)">${c.free}</b></div>
-        <div class="row-item"><span>Të zëna</span><b style="color:var(--danger)">${c.occupied}</b></div>
-        <div class="row-item"><span>Rezervuar</span><b style="color:var(--warning)">${c.reserved}</b></div>
-        <div class="row-item"><span>Pa sinjal</span><b style="color:var(--offline)">${c.unknown}</b></div>
-      </div>`;
+    if (!el.children.length) {
+      el.innerHTML = `<header><h2>Çdo vend, tani</h2><p>Një shenjë për secilin nga 390 vendet. Ndryshon në çastin kur një veturë hyn ose del.</p></header>
+        <div class="pulse-lots">${Object.values(LOTS).map((lot) => `<a class="pulse-lot" data-lot="${lot.id}" href="#/map"><h3>${lot.name}<small>${lot.title}</small></h3>
+          <div class="pulse-grid">${ParkGeo.keys(lot.id).map((k) => `<i data-k="${k}"></i>`).join("")}</div><p></p></a>`).join("")}</div>`;
+      el.querySelectorAll("[data-lot]").forEach((a) => (a.onclick = () => { this.lot = a.dataset.lot; localStorage.setItem("pi_lot", this.lot); this.sel = null; }));
+    }
+    el.querySelectorAll("[data-k]").forEach((i) => {
+      const st = Data.isMine(i.dataset.k) ? "mine" : Data.displayStatus(i.dataset.k);
+      if (i.className === st) return;
+      const live = !!i.className;
+      i.className = st;
+      if (live) i.animate([{ transform: "scale(2.1)" }, { transform: "scale(1)" }], { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)" });
+    });
+    el.querySelectorAll("[data-lot]").forEach((a) => {
+      const c = Data.lotCounts(a.dataset.lot), t = UI.tariffOf(a.dataset.lot);
+      a.querySelector("p").textContent = c.unknown === c.total ? "Pa sinjal nga Arduino" : `${c.free} vende të lira · ${UI.money(t.rate_cents)}/orë`;
+    });
   },
 
   /* ----- Paneli "Vendi i zgjedhur" ----- */
@@ -1068,7 +1076,7 @@ const Views = (window.Views = {
     if (!key) {
       const c = Data.lotCounts(this.lot);
       el.innerHTML = `
-        <h3>Vendi i zgjedhur</h3>
+        <h3>${lot.name} · ${lot.title}</h3>
         <p class="muted small">Kliko një vend në hartë — e sheh gjendjen, rrugën deri aty dhe e rezervon me një prekje.</p>
         <div class="mini-stats">
           <span class="free"><b>${c.free}</b>të lira</span><span class="occupied"><b>${c.occupied}</b>të zëna</span>
@@ -1098,6 +1106,8 @@ const Views = (window.Views = {
       <div class="list-rows">
         <div class="row-item"><span>Parkingu</span><b>${lot.name} · ${lot.title}</b></div>
         <div class="row-item"><span>Kati</span><b>${ParkGeo.floorLabel(key)}</b></div>
+        ${Data.features[key] ? `<div class="row-item"><span>Lloji</span><b>${UI.KIND[Data.features[key]]}</b></div>` : ""}
+        <div class="row-item"><span>Tarifa</span><b>${UI.money(UI.tariffOf(key).rate_cents)}/orë</b></div>
         ${physical && sp.cm != null ? `<div class="row-item"><span>Sensori</span><b>${sp.cm.toFixed(1)} cm</b></div>` : ""}
         ${physical && st === "occupied" ? `<div class="row-item"><span>QR-kodi i vendit</span>
           <span class="badge ${sp.verified ? "free" : "reserved"}">${sp.verified ? "✓ i njohur" : "pa skanim"}</span></div>` : ""}
@@ -1135,7 +1145,7 @@ const Views = (window.Views = {
       b.disabled = true;
       try {
         if (act === "park") await this.parkHere(key, { ask: true });
-        if (act === "leave") { await API.leaveParking(key); UI.toast(`U largove nga ${key}`, "ok"); await Live.refreshAnd(true); }
+        if (act === "leave" && await Flow.leave(key)) { UI.toast(`U largove nga ${key}`, "ok"); await Live.refreshAnd(true); }
         if (act === "cancel") { await API.cancelReserve(key); UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); }
       } catch (e) { if (e?.message) UI.toast(e.message, "error"); }
       b.disabled = false;
@@ -1232,11 +1242,16 @@ const Views = (window.Views = {
       <div class="list-rows">
         ${parking.map((p) => {
           const due = Data.myDue(p.key);
+          const f = p.fee, now = Date.now();
+          const run = f && !f.covered ? (now < f.free_until ? `Falas edhe ${Math.ceil((f.free_until - now) / 60000)} min` : UI.money(f.cents || 0)) : f?.covered && UI.lotOf(p.key)?.online ? "Mbuluar nga rezervimi" : "";
           return `
-          <div class="row-item"><span><b class="mono">${UI.esc(p.key)}</b> <span class="muted small">${UI.lotOf(p.key)?.name || ""} · ${UI.fmtDur(Date.now() - p.started_at)}</span>
+          <div class="session"><div class="session-top"><span><b class="mono">${UI.esc(p.key)}</b> <span class="muted">${UI.lotOf(p.key)?.name || ""} · ${ParkGeo.floorLabel(p.key)}</span></span><b class="session-clock" data-since="${p.started_at}">${UI.clock(now - p.started_at)}</b></div>
+            <p class="session-fee">${run}${p.planned_until ? ` · deri ${UI.hm(p.planned_until)}` : ""}</p></div>
+          <div class="row-item"><span>
               ${due ? `<span class="badge occupied">pa pagesë</span>` : ""}</span>
             <span class="row-btns">${due ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(p.key)}">Paguaj ${UI.money(due.amount_cents)}</button>` : ""}
-              <a class="btn btn-sm${due ? "" : " btn-primary"}" href="#/find?key=${encodeURIComponent(p.key)}">Gjej</a></span></div>`;
+              <a class="btn btn-sm${due ? "" : " btn-primary"}" href="#/find?key=${encodeURIComponent(p.key)}">Gjej veturën</a>
+              ${UI.lotOf(p.key)?.online ? `<button class="btn btn-sm" data-leave="${UI.esc(p.key)}">Po largohem</button>` : ""}</span></div>`;
         }).join("")}
         ${pending ? `<div class="row-item"><span><b class="mono">${UI.esc(pending.key)}</b> <span class="muted small">QR i skanuar — në pritje të sensorit</span></span></div>` : ""}
         ${waiting.map((r) => {
@@ -1253,6 +1268,12 @@ const Views = (window.Views = {
       <div class="sp-actions"><a class="btn btn-ghost btn-sm" href="#/reserve">Rezervo</a><a class="btn btn-ghost btn-sm" href="#/qr">QR · Faturat</a>
         <button class="btn btn-ghost btn-sm" id="mineEdit" type="button">Ndrysho veturën</button></div>`;
     UI.$("mineEdit").onclick = () => Account.open();
+    el.querySelectorAll("[data-leave]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try { if (await Flow.leave(b.dataset.leave)) { UI.toast(`U largove nga ${b.dataset.leave} — rrugë të mbarë!`, "ok"); await Live.refreshAnd(true); } }
+      catch (e) { UI.toast(e.message, "error"); }
+      b.disabled = false;
+    }));
     el.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = () => Flow.payFor(b.dataset.pay)));
     el.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => {
       b.disabled = true;
@@ -1647,7 +1668,10 @@ const Views = (window.Views = {
       const leave = UI.$("findLeave");
       if (leave) leave.onclick = async () => {
         leave.disabled = true;
-        try { await API.leaveParking(key); UI.toast(`U largove nga ${key} — rrugë të mbarë!`, "ok"); await Data.refreshMine(); location.hash = "#/"; }
+        try {
+          if (await Flow.leave(key)) { UI.toast(`U largove nga ${key} — rrugë të mbarë!`, "ok"); await Data.refreshMine(); location.hash = "#/"; }
+          else leave.disabled = false;
+        }
         catch (e) { UI.toast(e.message, "error"); leave.disabled = false; }
       };
       const park = UI.$("findPark");
@@ -2074,6 +2098,19 @@ document.addEventListener("visitor:changed", async () => {
   Router.liveUpdate("state");
 });
 
+Data.loadFeatures = async () => {
+  try { Data.features = (await API.features()).data; } catch { return; }
+  Viewer.scene?.setFeatures(Data.features);
+};
+Data.loadFeatures();
+// Pagesa e qëndrimit rritet me kohën: rifreskohet çdo minutë kur ka veturë të parkuar
+setInterval(async () => {
+  if (!Data.mine.parking.length || document.hidden) return;
+  await Data.refreshMine().catch(() => {});
+  Router.liveUpdate("state");
+  Advisor.remind();
+}, 60_000);
+
 Theme.init();
 Shell.init();
 Account.renderCard();
@@ -2084,6 +2121,7 @@ API.config()
   .then((c) => {
     UI.serverPublicUrl = (c?.public_base_url || "").replace(/\/+$/, "");
     if (c?.tariff && Number.isFinite(c.tariff.rate_cents)) UI.tariff = c.tariff;
+    if (c?.pricing) UI.pricing = c.pricing;
   })
   .catch(() => { /* zhvillim lokal pa konfigurim — përdoret location.origin */ });
 Router.go();
