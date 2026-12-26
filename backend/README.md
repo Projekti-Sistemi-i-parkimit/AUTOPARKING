@@ -5,7 +5,7 @@ Teknologjitë: **Node.js (Express) + SQLite (better-sqlite3)** — sipas arkitek
 
 ## Nisja lokale
 
-Kërkohet Node.js 20+.
+Kërkohet Node.js 22+.
 
 ```bash
 cp .env.example .env        # NË RRËNJË të repo-s — vendos ADMIN_PASSWORD etj.
@@ -80,7 +80,7 @@ ikin, rreth përqindjes së synuar.
 | `ADMIN_BIND` | Nga ku pranon lidhje paneli | `127.0.0.1` |
 | `API_URL` | Vetëm për `npm run admin`: serveri kryesor | — |
 | `PUBLIC_BASE_URL` | URL-ja publike për kodet QR | — |
-| `RESERVATION_RATE_CENTS` / `RESERVATION_OPEN_CENTS` | Tarifa e rezervimit (cent) | `100` / `300` |
+| `RESERVATION_RATE_CENTS` | Tarifa për orë, sipas kohës reale (cent) | `100` |
 | `DB_PATH` | Skedari SQLite | `./data/parking.db` |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Admini bootstrap (verifikohet nga env në kohë hyrjeje) | — |
 | `BRIDGE_API_KEY` | Çelësi i urës; bosh = gjenerohet nga seed | — |

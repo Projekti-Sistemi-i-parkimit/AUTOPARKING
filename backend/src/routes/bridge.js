@@ -1,6 +1,7 @@
 "use strict";
 
 const { Router } = require("express");
+const { maskPlate } = require("../lib/privacy");
 const { HttpError } = require("../middleware/errors");
 const { requireApiKey } = require("../middleware/auth");
 const { requireEnum, requireString, optionalNumber } = require("../lib/validate");
@@ -55,7 +56,7 @@ module.exports = function bridgeRoutes(db, parking, hub) {
       .prepare("INSERT INTO gate_events (type, plate, details, source) VALUES (?, ?, ?, ?)")
       .run(type, plate, details, req.apiKey.name);
     const event = { id: info.lastInsertRowid, type, plate, details, source: req.apiKey.name };
-    hub.broadcast("gate_event", event);
+    hub.broadcast("gate_event", { ...event, plate: event.plate ? maskPlate(event.plate) : event.plate }); // rrjedha live është publike
     res.status(201).json(event);
   });
 

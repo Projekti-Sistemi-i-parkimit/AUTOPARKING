@@ -14,11 +14,15 @@
     "test": "node --test tests/*.test.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "license": "MIT",
   "dependencies": {
-    "better-sqlite3": "^11.0.0",
+    "better-sqlite3": "^13.2.0",
     "express": "^4.19.0"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5"
   }
 }

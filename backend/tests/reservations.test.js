@@ -110,7 +110,7 @@ test("QR: skanimi hap rezervimin; i pavlefshëm/i anuluar/i skaduar raportohen q
   assert.equal((await t.api("GET", "/api/reservation/1")).status, 404, "ID numerike s'hap asgjë");
 
   // I anuluar → statusi shfaqet
-  await t.api("DELETE", "/api/reserve/C-P6", { token });
+  await t.api("DELETE", "/api/reserve/C-P6", { token, body: { method: "card" } });
   const s3 = await t.api("GET", `/api/reservation/${qr}`);
   assert.equal(s3.json.status, "cancelled");
 
@@ -129,25 +129,25 @@ test("check-in/check-out me QR: kohët reale, statuset dhe idempotenca", async (
   // Check-out para check-in → 409
   assert.equal((await t.api("POST", `/api/reservation/${qr}/checkout`)).status, 409);
 
-  // Pa pagesë rampa s'hapet: check-in refuzohet me 402 dhe vendi mbetet i lirë
-  const noPay = await t.api("POST", `/api/reservation/${qr}/checkin`);
-  assert.equal(noPay.status, 402);
-  assert.match(noPay.json.error, /Fatura/);
-  assert.equal((await t.api("GET", "/api/spots/C-P7")).json.status, "free");
-  assert.equal((await t.api("POST", `/api/reservation/${qr}/pay`, { body: { method: "card" } })).status, 200);
-
   const inR = await t.api("POST", `/api/reservation/${qr}/checkin`);
   assert.equal(inR.status, 200);
   assert.equal(inR.json.status, "active");
   assert.ok(inR.json.checked_in_at, "hyrja reale regjistrohet");
 
   // Vendi u zu realisht dhe qëndrimi mban emrin e rezervuesit
-  const spot = await t.api("GET", "/api/spots/C-P7");
+  const spot = await t.api("GET", "/api/spots/C-P7", { token: await t.adminLogin() });
   assert.equal(spot.json.status, "occupied");
   assert.equal(spot.json.active_session.name, "Genta");
 
   // Check-in i dytë → 409 me mesazh të qartë, pa rezervim të ri
   assert.equal((await t.api("POST", `/api/reservation/${qr}/checkin`)).status, 409);
+
+  // Paguhet në fund: pa pagesë check-out refuzohet dhe vendi mbetet i zënë
+  const noPay = await t.api("POST", `/api/reservation/${qr}/checkout`);
+  assert.equal(noPay.status, 402);
+  assert.match(noPay.json.error, /Fatura/);
+  assert.equal((await t.api("GET", "/api/spots/C-P7")).json.status, "occupied");
+  assert.equal((await t.api("POST", `/api/reservation/${qr}/pay`, { body: { method: "card" } })).status, 200);
 
   const outR = await t.api("POST", `/api/reservation/${qr}/checkout`);
   assert.equal(outR.status, 200);

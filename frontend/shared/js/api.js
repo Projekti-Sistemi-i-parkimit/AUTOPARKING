@@ -105,7 +105,8 @@ const API = (() => {
   };
   const asMe = () => (store.visitor?.token ? { auth: "visitor" } : {});
   const guestQuery = () => (store.visitor?.token ? "" : `?plate=${encodeURIComponent(store.guest?.plate || "")}`);
-  const tokenOf = (key) => [...store.myReservations].reverse().find((x) => x.key === key)?.token || null;
+  // start = fillimi i rezervimit, kur i njëjti vend është rezervuar disa herë
+  const tokenOf = (key, start) => [...store.myReservations].reverse().find((x) => x.key === key && (start == null || x.start === start))?.token || null;
 
   return {
     ApiError, store, identity, reservationTokenOf: tokenOf,
@@ -154,6 +155,10 @@ const API = (() => {
     leaveParking: (key) =>
       post(`/api/my/parking/${encodeURIComponent(key)}/leave`,
         store.visitor?.token ? undefined : { plate: store.guest?.plate || "" }, asMe()),
+    // Pagesa e qëndrimit pa rezervim (demo)
+    payParking: (key, method) =>
+      post(`/api/my/parking/${encodeURIComponent(key)}/pay`,
+        { method, ...(store.visitor?.token ? {} : { plate: store.guest?.plate || "" }) }, asMe()),
     // Rezervimi: Mënyra A { key, start?, end } ose Mënyra B { key, start?, open_ended }.
     // Token-i i QR-së kthehet vetëm një herë — ruhet lokalisht te myReservations.
     reserve: async (key, opts = {}) => {
@@ -173,17 +178,17 @@ const API = (() => {
       return r;
     },
     // Anulimi: me llogari sipas vendit; pa llogari me token-in e rezervimit
-    // që e mban kjo pajisje.
-    cancelReserve: async (key) => {
-      const tk = tokenOf(key);
+    // që e mban kjo pajisje. method = paguaj dhe anulo (kur koha ka filluar).
+    cancelReserve: async (key, method) => {
+      const tk = tokenOf(key), body = method ? { method } : {};
       if (store.visitor?.token) {
-        try { return await del(`/api/reserve/${encodeURIComponent(key)}`, { auth: "visitor" }); }
-        catch (e) { if (!tk || !store.visitor) throw e; }
+        try { return await del(`/api/reserve/${encodeURIComponent(key)}`, { auth: "visitor", body }); }
+        catch (e) { if (!tk || !store.visitor || e.code === "cancel_unpaid") throw e; }
       }
       if (!tk) throw new ApiError(403, "Ky rezervim u bë nga një pajisje tjetër — hape me QR-kodin e rezervimit për ta anuluar");
-      return post(`/api/reservation/${encodeURIComponent(tk)}/cancel`);
+      return post(`/api/reservation/${encodeURIComponent(tk)}/cancel`, body);
     },
-    reservationCancel: (token) => post(`/api/reservation/${encodeURIComponent(token)}/cancel`),
+    reservationCancel: (token, method) => post(`/api/reservation/${encodeURIComponent(token)}/cancel`, method ? { method } : {}),
     // Pagesa online e faturës së rezervimit (demo: simulohet, pa të dhëna kartele)
     reservationPay: (token, method) => post(`/api/reservation/${encodeURIComponent(token)}/pay`, { method }),
     myReservations: () => get(`/api/my/reservations${guestQuery()}`, asMe()),

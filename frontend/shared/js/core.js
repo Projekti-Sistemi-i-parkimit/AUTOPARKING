@@ -77,10 +77,26 @@ const UI = (window.UI = {
   lotOf: (key) => LOTS[String(key || "").split("-")[0]] || null,
 
   // Tarifa e rezervimit (vjen nga /api/config) dhe formatimi i shumave
-  tariff: { rate_cents: 100, open_cents: 300, currency: "EUR" },
+  tariff: { rate_cents: 100, currency: "EUR" },
+  pricing: {},
+  tariffOf: (key) => UI.pricing[String(key || "")[0]] || UI.tariff,
+  // Shuma e një rezervimi: para hyrjes dihet vetëm tarifa, pastaj shuma e çastit
+  // (kur koha po ecën, shuma ndryshon vetë në faqe — shih UI.tick)
+  owed: (r) => (r.running ? `<span data-owed="${+r.since}" data-rate="${+(r.rate_cents ?? UI.tariffOf(r.key).rate_cents)}" data-credit="${+r.credit_cents || 0}">${UI.money(UI.runningCents(r.since, r.rate_cents ?? UI.tariffOf(r.key).rate_cents, r.credit_cents))}</span>`
+    : r.status === "reserved" && !r.paid ? `${UI.money(UI.tariffOf(r.key).rate_cents)}/orë` : UI.money(r.amount_cents)),
+  // Kohëmatësi i pagesës: 0:12:34 që nga rezervimi; çdo orë e nisur paguhet e plotë
+  clockTxt: (since) => { const s = Math.max(0, Math.floor((Date.now() - since) / 1000)), z = (n) => String(n).padStart(2, "0"); return `${Math.floor(s / 3600)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`; },
+  clock: (r) => `<span class="mono bill-clock" data-since="${+r.since}">${UI.clockTxt(r.since)}</span>`,
+  runningCents: (since, rate, credit) => Math.max(0, Math.max(1, Math.ceil((Date.now() - since) / 3600_000)) * rate - (credit || 0)),
+  tick() {
+    const put = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
+    document.querySelectorAll("[data-since]").forEach((el) => put(el, UI.clockTxt(+el.dataset.since)));
+    document.querySelectorAll("[data-owed]").forEach((el) => put(el, UI.money(UI.runningCents(+el.dataset.owed, +el.dataset.rate, +el.dataset.credit))));
+  },
   money: (cents) => `${((cents || 0) / 100).toFixed(2)} €`,
   PAY_METHOD: { card: "kartelë bankare", ebanking: "e-banking", cash: "kesh te sporteli" },
 });
+setInterval(UI.tick, 1000);
 UI.$("modal").addEventListener("click", (e) => { if (e.target.id === "modal") UI.closeModal(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !UI.$("modal").hidden) UI.closeModal(); });
 window.addEventListener("hashchange", () => UI.closeModal());
@@ -105,7 +121,8 @@ const Data = (window.Data = {
   state: { spots: {}, res: [], sessions: [] },
   stats: null,
   // Të shoferit të kësaj pajisjeje — me llogari OSE vetëm me targë (mysafir)
-  mine: { parking: [], pending: null, reservations: [] },
+  // unpaid = rezervime që s'u përdorën (skaduan) dhe kanë mbetur pa paguar
+  mine: { parking: [], pending: null, reservations: [], unpaid: [] },
 
   // Kërkesat mund të kthehen jo sipas radhës (rrjet i ngadaltë, shumë ngjarje
   // njëherësh): një përgjigje më e vjetër nuk e mbishkruan kurrë një më të re.
@@ -120,7 +137,7 @@ const Data = (window.Data = {
   },
   async refreshStats() { this.stats = await API.stats(); },
   async refreshMine() {
-    const empty = { parking: [], pending: null, reservations: [] };
+    const empty = { parking: [], pending: null, reservations: [], unpaid: [] };
     const n = ++this.asked.mine;
     if (!API.identity()) { this.shown.mine = n; this.mine = empty; return; }
     try {
@@ -131,6 +148,7 @@ const Data = (window.Data = {
         parking: p.data || [],
         pending: p.pending || null,
         reservations: (r.data || []).filter((x) => ["reserved", "active"].includes(x.status)),
+        unpaid: (r.data || []).filter((x) => x.status === "expired" && x.paid === false && x.billed_from != null),
       };
     } catch {
       if (!API.identity()) this.mine = empty;
@@ -150,6 +168,9 @@ const Data = (window.Data = {
   myReservation(key) { return this.mine.reservations.find((r) => r.key === key && r.status === "reserved") || null; },
   // Rezervimi im (në pritje ose me veturën brenda) me faturë ende TË PAPAGUAR
   myDue(key) { return this.mine.reservations.find((r) => r.key === key && r.paid === false && r.amount_cents > 0) || null; },
+
+  // Fatura ime për këtë vend, kur koha e pagesës po ecën
+  myRunning(key) { const r = this.myDue(key); return r?.running ? r : null; },
 
   lotCounts(lotId) {
     const c = { total: ParkGeo.total(LOTS[lotId]), free: 0, occupied: 0, reserved: 0, unknown: 0 };

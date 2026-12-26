@@ -69,5 +69,10 @@
     adminSimulator: () => get("/api/admin/simulator", { auth: "admin" }),
     adminSimulatorAction: (action, targetPct) =>
       post("/api/admin/simulator", { action, ...(targetPct != null ? { target_pct: targetPct } : {}) }, { auth: "admin" }),
+
+    // Stafi e merr gjendjen me emra dhe targa (publiku i ka të maskuara)
+    state: () => get("/api/state", { auth: "admin" }),
+    spot: (key) => get(`/api/spots/${encodeURIComponent(key)}`, { auth: "admin" }),
+    gateEvents: (params = {}) => get(`/api/events?${new URLSearchParams(params)}`, { auth: "admin" }),
   });
 })();

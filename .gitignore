@@ -27,3 +27,22 @@ Thumbs.db
 # Editor
 .vscode/
 .idea/
+
+# Çelësa dhe certifikata
+*.pem
+*.key
+*.p12
+
+# Skedarë të përkohshëm dhe kopje rezervë
+*.tmp
+*.bak
+backup/
+coverage/
+.qa/
+test-results/
+
+# Konfigurime personale të mjeteve
+.*/settings.local.json
+*.local.json
+*.zip
+*.rar

@@ -193,6 +193,11 @@ const Who = (window.Who = {
 });
 
 /* ---------- Veprimet e shpejta: rezervo / parko me një prekje ---------- */
+// Rezervim që s'u përdor: vendi u mbajt, prandaj fatura mbetet për t'u paguar
+const unpaidRow = (r) => `<div class="row-item"><span><b class="mono">${UI.esc(r.key)}</b> <span class="muted small">nuk u përdor · ${UI.fmtDt(r.starts_at)} · ${UI.money(r.amount_cents)}</span>
+    <span class="badge occupied">E papaguar</span></span>
+  <span class="row-btns"><button class="btn btn-sm btn-primary" data-pay="${UI.esc(r.key)}" data-start="${+r.starts_at}">Paguaj</button></span></div>`;
+
 const Flow = (window.Flow = {
   // Formulari i rezervimit — i njëjti te dritarja e shpejtë dhe te faqja "Rezervo".
   // key = vend i fiksuar; përndryshe shfaqet lista e vendeve të lira (options).
@@ -214,9 +219,9 @@ const Flow = (window.Flow = {
           <div class="field" id="${p}EndField" hidden><label for="${p}End">Ora e planifikuar e daljes</label>
             <input type="time" id="${p}End" value="${UI.hm(Date.now() + 2 * 3600_000)}"></div>
         </details>
-        <div class="price-line"><span>Fatura e rezervimit <small id="${p}PriceNote">tarifë fikse · pa orar daljeje</small></span><b id="${p}Price">${UI.money(UI.tariff.open_cents)}</b></div>
+        <div class="price-line"><span>Çmimi <small id="${p}PriceNote">sipas kohës reale</small></span><b id="${p}Price">${UI.money(UI.tariffOf(key).rate_cents)}/orë</b></div>
         <button class="btn btn-primary btn-block btn-lg" id="${p}Btn" type="submit">✓ ${API.identity() ? "Po, rezervo" : "Rezervo"}${key ? " " + UI.esc(key) : ""}</button>
-        <p class="hint center mt">Pa regjistrim. Fatura paguhet online sapo rezervon (ose më vonë me QR-në e saj) — pa pagesë rampa nuk hapet.</p>
+        <p class="hint center mt">Koha e pagesës fillon sapo të rezervosh, ose në orën që zgjedh. Çdo orë e nisur paguhet e plotë. Paguan kur del ose kur e anulon.</p>
       </form>`;
   },
 
@@ -239,10 +244,10 @@ const Flow = (window.Flow = {
     };
     // Çmimi llogaritet njësoj si në server: orë × tarifë, ose tarifë fikse pa orar
     const paintPrice = () => {
-      const w = when(), t = UI.tariff;
+      const w = when(), t = UI.tariffOf(key || el("Spot")?.value);
       const hours = w.end ? Math.max(1, Math.ceil((w.end - w.start) / 3600_000)) : null;
-      el("Price").textContent = UI.money(hours ? hours * t.rate_cents : t.open_cents);
-      el("PriceNote").textContent = hours ? `${hours} orë × ${UI.money(t.rate_cents)}` : "tarifë fikse · pa orar daljeje";
+      el("Price").textContent = `${UI.money(t.rate_cents)}/orë`;
+      el("PriceNote").textContent = hours ? `sipas kohës reale · për ${hours} orë rreth ${UI.money(hours * t.rate_cents)}` : "sipas kohës reale";
     };
     paintPrice();
     const syncWhen = () => {
@@ -281,6 +286,58 @@ const Flow = (window.Flow = {
     };
   },
 
+  // Dalja nga një vend online. Qëndrimi ose fatura e rezervimit paguhet këtu
+  // dhe dalja vazhdon vetë. Kthen true kur vendi u lirua.
+  async leave(key) {
+    try { await API.leaveParking(key); return true; }
+    catch (e) {
+      if (e.code !== "session_unpaid") throw e;
+      const p = Data.mine.parking.find((x) => x.key === key);
+      const bill = Data.myRunning(key);
+      return this.payThen({
+        title: "Paguaj parkimin", key, cents: e.data.amount_cents, button: "Paguaj dhe dil",
+        time: bill ? UI.clock(bill) : p ? UI.fmtDur(Date.now() - p.started_at) : "",
+        run: async (method) => { await API.payParking(key, method); await API.leaveParking(key); },
+      });
+    }
+  },
+
+  // Anulimi. Pasi të ketë nisur koha e pagesës, paguhet dhe anulohet njëherësh.
+  // Kthen true kur rezervimi u anulua, false kur dritarja u mbyll pa paguar.
+  async cancel(key, token) {
+    const send = (method) => (token ? API.reservationCancel(token, method) : API.cancelReserve(key, method));
+    try { await send(); return true; }
+    catch (e) {
+      if (e.code !== "cancel_unpaid") throw e;
+      return this.payThen({ title: "Paguaj dhe anulo rezervimin", key, cents: e.data.amount_cents, button: "Paguaj dhe anulo", time: UI.clock(e.data), run: send });
+    }
+  },
+
+  // Dritarja e pagesës para daljes ose anulimit; run(method) paguan dhe vazhdon.
+  payThen({ title, key, cents, button, time, run }) {
+    return new Promise((resolve) => {
+      UI.modal(`
+          <h3>${title}</h3>
+          <p class="m-sub">Vendi <b class="mono">${UI.esc(key)}</b>${time ? ` · ${time}` : ""}</p>
+          <div class="price-line big"><span>Për të paguar</span><b>${UI.money(cents)}</b></div>
+          <div class="pay-methods">
+            <label class="pay-opt"><input type="radio" name="stM" value="card" checked><span><b>Kartelë bankare</b><small>Visa · Mastercard</small></span></label>
+            <label class="pay-opt"><input type="radio" name="stM" value="ebanking"><span><b>E-banking</b><small>transfer nga banka jote</small></span></label>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg" id="stPay">${button}</button>
+          <p class="hint center mt">Pagesë demonstruese (simulim) — nuk kërkohen dhe nuk ruhen të dhëna kartele.</p>
+          <div id="stAlert"></div>`);
+      UI.onModalClose = () => resolve(false);
+      UI.$("stPay").onclick = async (ev) => {
+        ev.target.disabled = true;
+        try {
+          await run(document.querySelector('input[name="stM"]:checked').value);
+          UI.onModalClose = null; UI.closeModal(); resolve(true);
+        } catch (err) { UI.$("stAlert").innerHTML = `<div class="alert error mt">${UI.esc(err.message)}</div>`; ev.target.disabled = false; }
+      };
+    });
+  },
+
   // Dritarja e shpejtë: "Rezervo vendin B-P7" → një prekje për shoferin e njohur.
   reserve(key) {
     const lot = UI.lotOf(key);
@@ -291,7 +348,7 @@ const Flow = (window.Flow = {
     this.bindReserveForm("fr", { key, onDone: (r) => this.reserved(r) });
   },
 
-  // Konfirmimi pas rezervimit: fatura + pagesa me një prekje.
+  // Konfirmimi pas rezervimit. Pagesa bëhet në fund të parkimit.
   reserved(r) {
     const hold = r.end ? `nga ${UI.hm(r.start)} deri ${UI.hm(r.end)}` : `mbahet për ty deri në orën ${UI.hm(r.start + 2 * 3600_000)}`;
     const due = r.amount_cents > 0 && !r.paid;
@@ -303,16 +360,16 @@ const Flow = (window.Flow = {
         <p>për veturën <span class="plate-chip">${UI.esc(r.plate)}</span> · ${r.start > Date.now() + 60_000 ? UI.fmtDt(r.start) + " · " : ""}${hold}</p>
         ${due ? `
           <div class="invoice-mini">
-            <div><small>Fatura ${UI.esc(r.invoice_no || "")}</small><b>${UI.money(r.amount_cents)}</b></div>
-            <span class="badge occupied">E papaguar</span>
+            <div><small>Fatura ${UI.esc(r.invoice_no || "")}</small><b>${UI.owed(r)}</b></div>
+            ${r.running ? `<div><small>Koha e pagesës</small><b>${UI.clock(r)}</b></div>` : `<span class="badge reserved">Paguhet në dalje</span>`}
           </div>
-          <button class="btn btn-primary btn-block btn-lg" id="rdPay" type="button">Paguaj tani ${UI.money(r.amount_cents)}</button>
-          <p class="hint">Pa pagesë rampa nuk hapet. ${r.has_sensor
-            ? "Te maketa vendi shfaqet me «R» në LCD. Kur të parkosh, skano QR-kodin e vendit — vetëm ti mund ta verifikosh; pas pagesës barriera e daljes hapet."
-            : "Pas pagesës shtyp «Parko këtu» kur të mbërrish."}</p>
+          <p class="hint">${r.running ? "Koha e pagesës ka filluar. Çdo orë e nisur paguhet e plotë, edhe nëse e anulon rezervimin." : "Koha e pagesës fillon në orën e rezervimit. Deri atëherë mund ta anulosh falas."}</p>
+          <p class="hint">${r.has_sensor
+            ? "Te maketa vendi shfaqet me «R» në LCD. Kur të parkosh, skano QR-kodin e vendit. Para se të dalësh paguaj faturën dhe barriera hapet."
+            : "Kur të mbërrish shtyp «Parko këtu». Kur ta përfundosh parkimin shtyp «Po largohem» dhe paguan."}</p>
           <div class="qr-inline">
             <div class="qr-box">${UI.qrSvg(invUrl, 3)}</div>
-            <small>QR-ja e faturës — skanoje me telefon për ta parë ose paguar më vonë.</small>
+            <small>QR-ja e faturës — skanoje me telefon për ta parë ose paguar para daljes.</small>
           </div>`
         : `<p class="hint">${r.has_sensor ? "Vendi shfaqet me «R» në LCD-në e maketës. Parko aty dhe skano QR-kodin e vendit — vetëm ti mund ta verifikosh." : "Kur të mbërrish shtyp «Parko këtu»."}</p>`}
         <div class="sp-actions">
@@ -321,21 +378,19 @@ const Flow = (window.Flow = {
           <button class="btn btn-ghost" type="button" onclick="UI.closeModal()">Mbyll</button>
         </div>
       </div>`);
-    const pay = UI.$("rdPay");
-    if (pay) pay.onclick = () => this.pay(r.token);
     Views.sel = r.key;
     Live.refreshAnd(true);
   },
 
   // Pagesa ONLINE e faturës së rezervimit. DEMO: pagesa simulohet — nuk
-  // kërkohen dhe nuk ruhen të dhëna kartele.
-  async pay(token) {
+  // kërkohen dhe nuk ruhen të dhëna kartele. then = çfarë bëhet pas pagesës (dalja).
+  async pay(token, then) {
     let r;
     try { r = await API.reservation(token); }
     catch (e) { UI.toast(e.message, "error"); return; }
     const inv = r.invoice || {};
     if (inv.paid) { UI.toast(`Fatura ${inv.no || ""} është paguar tashmë`, "ok"); Live.refreshAnd(true); return; }
-    if (!["reserved", "active", "completed"].includes(r.status)) {
+    if (!["reserved", "active", "completed", "expired"].includes(r.status) || (r.status === "expired" && !inv.since)) {
       UI.toast("Ky rezervim nuk është më në fuqi — s'ka faturë për të paguar", "error");
       return;
     }
@@ -350,7 +405,7 @@ const Flow = (window.Flow = {
           <label class="pay-opt"><input type="radio" name="pyM" value="card" checked><span><b>Kartelë bankare</b><small>Visa · Mastercard</small></span></label>
           <label class="pay-opt"><input type="radio" name="pyM" value="ebanking"><span><b>E-banking</b><small>transfer nga banka jote</small></span></label>
         </div>
-        <button class="btn btn-primary btn-block btn-lg" id="pyBtn" type="submit">Paguaj ${UI.money(inv.amount_cents)}</button>
+        <button class="btn btn-primary btn-block btn-lg" id="pyBtn" type="submit">${then ? "Paguaj dhe dil" : `Paguaj ${UI.money(inv.amount_cents)}`}</button>
         <p class="hint center mt">Pagesë demonstruese (simulim) — nuk kërkohen dhe nuk ruhen të dhëna kartele.</p>
       </form>`);
     UI.$("pyForm").onsubmit = async (e) => {
@@ -359,7 +414,8 @@ const Flow = (window.Flow = {
       btn.disabled = true;
       try {
         const method = document.querySelector('input[name="pyM"]:checked')?.value || "card";
-        this.paid(await API.reservationPay(token, method), token);
+        const r = await API.reservationPay(token, method);
+        if (then) await then(); else this.paid(r, token);
       } catch (err) {
         UI.$("pyAlert").innerHTML = `<div class="alert error">${UI.esc(err.message)}</div>`;
         btn.disabled = false;
@@ -372,7 +428,7 @@ const Flow = (window.Flow = {
     const inv = r.invoice || {};
     const next = r.has_sensor
       ? (r.status === "active" ? "Vetura jote është në vend — barriera e daljes hapet për ty." : "Parko te vendi i rezervuar dhe skano QR-kodin e tij — pastaj barriera e daljes hapet për ty.")
-      : (r.status === "reserved" ? "Rampa hapet: kur të mbërrish shtyp «Parko këtu» te vendi yt." : "Faleminderit!");
+      : (r.status === "reserved" ? "Kur të mbërrish shtyp «Parko këtu» te vendi yt." : "Faleminderit!");
     UI.modal(`
       <div class="done">
         <div class="done-ic">✓</div>
@@ -390,8 +446,8 @@ const Flow = (window.Flow = {
   },
 
   // Pagesa sipas vendit — token-in e faturës e mban pajisja që bëri rezervimin.
-  payFor(key) {
-    const tk = API.reservationTokenOf(key);
+  payFor(key, start) {
+    const tk = API.reservationTokenOf(key, start);
     if (!tk) {
       UI.toast("Ky rezervim u bë nga një pajisje tjetër — hape me QR-kodin e faturës për ta paguar, ose paguaj kesh te sporteli", "error", 7000);
       return;
@@ -429,8 +485,6 @@ const Flow = (window.Flow = {
           UI.closeModal();
           resolve(r);
         } catch (err) {
-          // Faturë e papaguar: doPark e ka hapur tashmë dritaren e pagesës
-          if (err.status === 402) { done = true; UI.onModalClose = null; reject(new Error("")); return; }
           fail(err.message);
         }
       };
@@ -515,7 +569,14 @@ const Viewer = (window.Viewer = {
           onSelect: (key) => { this.selected = key; this.opts.onSelect?.(key); },
           onPark: (key) => this.opts.onPark?.(key),
           getPlate: () => API.identity()?.plate,
-          onLevel: (n) => { if (n >= 0) { this.level = n; this.syncTools(); } },
+          onLevel: (n) => {
+            if (n >= 0) { this.level = n; this.syncTools(); }
+            else this.host?.querySelectorAll("[data-level]").forEach((b) => b.classList.remove("on"));   // e gjithë ndërtesa
+          },
+          onRotate: (on) => this.host?.querySelector('[data-v="rotate"]')?.classList.toggle("on", on),
+          // kartela mbi vend përdor po ato veprime që ka paneli «Vendi i zgjedhur»
+          actions: (key) => (key === this.selected && this.opts.actions?.()) || [],
+          onAction: (id) => !!this.opts.onAction?.(id),
           onDrive: (on) => this.host?.querySelector('[data-v="drive"]')?.classList.toggle("on", on),
         });
         if (LOTS[this.lotId].floors > 1) this.scene.setLevel(this.level, false);
@@ -815,7 +876,7 @@ const Shell = {
     el.innerHTML = Object.values(LOTS).map((lot) => {
       const c = Data.lotCounts(lot.id);
       return `<button type="button" role="tab" class="lot-tab ${lot.id === Views.lot ? "on" : ""}" data-lot="${lot.id}" aria-selected="${lot.id === Views.lot}">
-        <b>${lot.name}</b><small>${c.free}/${c.total} të lira</small></button>`;
+        <b data-short="P${lot.n}">${lot.name}</b><small>${c.unknown === c.total ? "Pa sinjal" : c.free + "/" + c.total}</small></button>`;
     }).join("");
     el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => Views.setLot(b.dataset.lot)));
   },
@@ -850,7 +911,7 @@ const Views = (window.Views = {
     this.lot = id;
     localStorage.setItem("pi_lot", id);
     this.sel = null; this.routeInfo = null;
-    Router.render();
+    return Router.render();
   },
 
   /* ===== Ballina / Harta 3D ===== */
@@ -876,7 +937,16 @@ const Views = (window.Views = {
     Shell.renderTabs();
 
     v.innerHTML = `
-      ${mode === "home" ? `<section class="lot-cards" id="lotCards"></section>` : `
+      ${mode === "home" ? `<section class="welcome">
+          <div class="eyebrow" id="availability"></div>
+          <h1>Ku do të parkosh?</h1>
+          <p class="welcome-sub">Shiko vendet e lira në kohë reale dhe rezervo vetëm me targën e veturës.</p>
+          <div class="quick"><button class="btn" id="quickPark">Gjej vendin më të afërt <span>→</span></button>
+          <a href="#/reserve">Rezervo</a></div>
+          <div class="welcome-live" id="heroLive"></div>
+        </section>
+        <div class="lot-heading"><h2>Parkingjet</h2><span>P2 · P3 · P4 virtuale</span></div>
+        <section class="lot-cards" id="lotCards"></section>` : `
         <div class="page-head"><div><h1>Harta e parkingut</h1><p>Gjendja live e çdo vendi — e gjelbër i lirë, e kuqe i zënë. Kliko një vend për rrugën ose për ta rezervuar. Zgjidh pamjen 3D ose 2D.</p></div></div>`}
       <section class="board ${mode}">
         <div class="card" id="viewer"></div>
@@ -895,7 +965,13 @@ const Views = (window.Views = {
       this.paintMinePanel();
     };
     paint();
-    if (mode === "home") this.paintAssistant();
+    if (mode === "home") {
+      this.paintAssistant();
+      UI.$("quickPark").onclick = () => {
+        const key = this.pickNearest(false);
+        if (key) this.showOnMap(key);
+      };
+    }
 
     Router.live = (kind) => {
       Shell.renderTabs();
@@ -914,6 +990,9 @@ const Views = (window.Views = {
       gates: Live.gates,
       onSelect: (key) => { this.sel = key; this.routeInfo = null; this.paintSpotPanel(); },
       onPark: (key) => this.parkHere(key),
+      actions: () => [...(UI.$("spotPanel")?.querySelectorAll("[data-act]") || [])].filter((b) => b.dataset.act !== "route")
+        .map((b) => ({ id: b.dataset.act, label: b.textContent.trim(), primary: b.classList.contains("btn-primary") })),
+      onAction: (id) => { const b = UI.$("spotPanel")?.querySelector(`[data-act="${id}"]`); b?.click(); return !!b; },
       onReady: () => {
         // «Shih në hartë» nga një faqe tjetër → vizato menjëherë rrugën deri te vendi
         const k = this.autoRoute;
@@ -931,20 +1010,29 @@ const Views = (window.Views = {
   paintLotCards() {
     const el = UI.$("lotCards");
     if (!el) return;
+    const count = Data.lotCounts(this.lot);
+    UI.$("availability").textContent = LOTS[this.lot].name + " · " + LOTS[this.lot].title;
+    const silent = count.unknown === count.total;
+    UI.$("heroLive").innerHTML = silent ? `<span>Pa sinjal</span>`
+      : `<b>${count.free}</b><span>vende të lira nga ${count.total}</span><i><u style="width:${(count.free / count.total) * 100}%"></u></i>`;
+    UI.$("quickPark").disabled = !count.free;
     el.innerHTML = Object.values(LOTS).map((lot) => {
       const c = Data.lotCounts(lot.id);
       const known = c.total - c.unknown;
       const pct = known ? Math.round(((c.occupied + c.reserved) / known) * 100) : 0;
       const offline = lot.id === "A" && c.unknown === c.total;
       return `<button type="button" class="card lot-card ${lot.id === this.lot ? "on" : ""}" data-lot="${lot.id}">
-        <span class="lot-badge k-${lot.kind}">P${lot.n}</span>
+        <img class="lot-photo" src="assets/home-lot-${lot.n}.jpg" alt="">
         <span class="lc-main"><b>${lot.name}</b><small>${lot.title}</small></span>
-        <span class="lc-num">${offline ? "—" : c.free}<small>/ ${c.total} të lira</small></span>
+        <span class="lc-num">${offline ? "—" : c.free}<small>${offline ? "Pa sinjal" : "/ " + c.total + " të lira"}</small></span>
         <span class="lc-bar"><i style="width:${offline ? 0 : pct}%"></i></span>
-        <span class="lc-tag ${lot.online ? "online" : "phys"}">${offline ? "Arduino jo i lidhur" : lot.tag}</span>
+        <span class="lc-tag ${lot.online ? "online" : "phys"}">${offline ? "Pa sinjal" : lot.tag}</span>
       </button>`;
     }).join("");
-    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = () => this.setLot(b.dataset.lot)));
+    el.querySelectorAll("[data-lot]").forEach((b) => (b.onclick = async () => {
+      await this.setLot(b.dataset.lot);
+      requestAnimationFrame(() => UI.$("viewer")?.scrollIntoView({block:"start", behavior:"smooth"}));
+    }));
   },
 
   paintHomeStats() {
@@ -1057,12 +1145,13 @@ const Views = (window.Views = {
           <span class="badge ${sp.verified ? "free" : "reserved"}">${sp.verified ? "✓ i njohur" : "pa skanim"}</span></div>` : ""}
         ${res ? `<div class="row-item"><span>${myRes ? "Rezervimi im" : "Rezervuar"}</span><b>${res.end ? "deri " + UI.hm(res.end) : "pa orar daljeje"}</b></div>` : ""}
         ${due ? `<div class="row-item"><span>Fatura <span class="mono small">${UI.esc(due.invoice_no || "")}</span></span>
-          <span class="row-btns"><b>${UI.money(due.amount_cents)}</b><span class="badge occupied">E papaguar</span></span></div>` : ""}
+          <span class="row-btns"><b>${UI.owed(due)}</b><span class="badge reserved">Paguhet në dalje</span></span></div>
+          ${due.running ? `<div class="row-item"><span>Koha e pagesës</span><b>${UI.clock(due)}</b></div>` : ""}` : ""}
         ${paidRes ? `<div class="row-item"><span>Fatura <span class="mono small">${UI.esc(paidRes.invoice_no || "")}</span></span>
           <span class="row-btns"><b>${UI.money(paidRes.amount_cents)}</b><span class="badge free">E paguar</span></span></div>` : ""}
         ${route ? `<div class="row-item"><span>Rruga nga hyrja</span><b>≈ ${route.meters} m</b></div>` : ""}
       </div>
-      ${due ? `<p class="hint mt due">Fatura e rezervimit s'është paguar — ${physical ? "barriera e daljes nuk hapet pa pagesë" : "rampa nuk hapet pa pagesë"}.</p>` : ""}
+      ${due ? `<p class="hint mt">${physical ? "Paguaj faturën para se të dalësh — pastaj barriera e daljes hapet." : "Paguan në fund, kur të shtypësh «Po largohem». Pa pagesë rampa e daljes nuk hapet."}</p>` : ""}
       ${physical && st === "occupied" && !sp.verified && !due ? `<p class="hint mt">${
         othersRes ? "Në këtë vend të rezervuar ka parkuar një veturë pa rezervim — skanimi i QR-kodit i refuzohet dhe shoferi njoftohet të ndërrojë vend."
         : myRes ? "Te vendi yt i rezervuar ka një veturë. Nëse je ti, skano QR-kodin e vendit që të verifikohesh."
@@ -1071,13 +1160,13 @@ const Views = (window.Views = {
       ${myRes && physical && st === "reserved" && !due ? `<p class="hint mt">Vendi shfaqet me «R» në LCD. Parko aty dhe skano QR-kodin e vendit — vetëm ti mund ta verifikosh.</p>` : ""}
       ${othersRes && st === "reserved" ? `<p class="hint mt">Ky vend është i rezervuar: kush parkon këtu pa rezervim nuk verifikohet dot dhe njoftohet të ndërrojë vend. Zgjidh një vend të lirë.</p>` : ""}
       <div class="sp-actions">
-        ${due ? `<button class="btn btn-primary" data-act="pay">Paguaj faturën ${UI.money(due.amount_cents)}</button>` : ""}
+        ${due && physical && mine ? `<button class="btn btn-primary" data-act="pay">Paguaj faturën ${UI.owed(due)}</button>` : ""}
         ${mine ? `<a class="btn btn-primary" href="#/find?key=${encodeURIComponent(key)}">Më ço te vetura</a>
                   ${lot.online ? `<button class="btn btn-danger" data-act="leave">Po largohem</button>` : ""}` : ""}
         ${!mine && st === "free" ? `<button class="btn btn-primary" data-act="reserve">Rezervo</button>` : ""}
-        ${!mine && !due && lot.online && (st === "free" || (myRes && st === "reserved")) ? `<button class="btn${st === "free" ? "" : " btn-primary"}" data-act="park">Parko këtu</button>` : ""}
-        ${!mine && physical && st !== "unknown" && !sp.verified && !othersRes && (!due || st === "occupied") ? `<a class="btn${st === "occupied" ? " btn-primary" : ""}" href="#/p/${encodeURIComponent(key)}">Parkova këtu (QR)</a>` : ""}
-        ${canCancel ? `<button class="btn btn-danger" data-act="cancel">Anulo rezervimin</button>` : ""}
+        ${!mine && lot.online && (st === "free" || (myRes && st === "reserved")) ? `<button class="btn${st === "free" ? "" : " btn-primary"}" data-act="park">Parko këtu</button>` : ""}
+        ${!mine && physical && st !== "unknown" && !sp.verified && !othersRes ? `<a class="btn${st === "occupied" ? " btn-primary" : ""}" href="#/p/${encodeURIComponent(key)}">Parkova këtu (QR)</a>` : ""}
+        ${canCancel ? `<button class="btn btn-danger" data-act="cancel">${due?.running ? "Paguaj dhe anulo" : "Anulo rezervimin"}</button>` : ""}
         <button class="btn btn-ghost" data-act="route">Trego rrugën</button>
       </div>`;
 
@@ -1089,8 +1178,8 @@ const Views = (window.Views = {
       b.disabled = true;
       try {
         if (act === "park") await this.parkHere(key, { ask: true });
-        if (act === "leave") { await API.leaveParking(key); UI.toast(`U largove nga ${key}`, "ok"); await Live.refreshAnd(true); }
-        if (act === "cancel") { await API.cancelReserve(key); UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); }
+        if (act === "leave" && await Flow.leave(key)) { UI.toast(`U largove nga ${key}`, "ok"); await Live.refreshAnd(true); }
+        if (act === "cancel" && await Flow.cancel(key)) { UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); }
       } catch (e) { if (e?.message) UI.toast(e.message, "error"); }
       b.disabled = false;
     }));
@@ -1123,13 +1212,9 @@ const Views = (window.Views = {
     let r;
     try { r = await API.qrScan(key, plate); }
     catch (e) {
-      // 402 = rezervimi im ka faturë të papaguar → hap pagesën (rampa s'hapet pa të)
-      if (e.status !== 402) throw e;
-      UI.toast("Fatura e rezervimit s'është paguar — rampa hapet pas pagesës", "error", 5000);
-      Flow.payFor(key);
-      const silent = new Error("");
-      silent.status = 402;
-      throw silent;
+      // Vetura është ende te një vend i papaguar: paguhet ai, pastaj parkimi vazhdon
+      if (e.code !== "session_unpaid" || !await Flow.leave(e.data.key)) throw e;
+      r = await API.qrScan(key, plate);
     }
     UI.toast(`Vetura ${r.plate} u parkua te ${r.key}${r.moved_from?.length ? ` (u lirua ${r.moved_from.join(", ")})` : ""}`, "ok");
     await Promise.all([Data.refreshState(), Data.refreshMine()]).catch(() => {});
@@ -1138,7 +1223,7 @@ const Views = (window.Views = {
     return r;
   },
 
-  pickNearest() {
+  pickNearest(navigate = true) {
     const lot = LOTS[this.lot];
     let best = null, bestLen = Infinity;
     for (let n = 1; n <= ParkGeo.total(lot); n++) {
@@ -1148,6 +1233,7 @@ const Views = (window.Views = {
       if (len < bestLen) { bestLen = len; best = key; }
     }
     if (!best) { UI.toast(`${lot.name} s'ka vende të lira për momentin`, "error"); return null; }
+    if (!navigate) return best;
     this.sel = best;
     this.routeInfo = { key: best, meters: Viewer.navigate(best) };
     this.paintSpotPanel();
@@ -1184,32 +1270,33 @@ const Views = (window.Views = {
       <h3>Parkimi im <small class="muted mono">· ${UI.esc(me.plate)}</small></h3>
       <div class="list-rows">
         ${parking.map((p) => {
-          const due = Data.myDue(p.key);
+          const due = !UI.lotOf(p.key)?.online && Data.myDue(p.key);   // maketa: pagesa hap barrierën; online paguhet te «Po largohem»
           return `
-          <div class="row-item"><span><b class="mono">${UI.esc(p.key)}</b> <span class="muted small">${UI.lotOf(p.key)?.name || ""} · ${UI.fmtDur(Date.now() - p.started_at)}</span>
-              ${due ? `<span class="badge occupied">pa pagesë</span>` : ""}</span>
-            <span class="row-btns">${due ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(p.key)}">Paguaj ${UI.money(due.amount_cents)}</button>` : ""}
+          <div class="row-item"><span><b class="mono">${UI.esc(p.key)}</b> <span class="muted small">${UI.lotOf(p.key)?.name || ""} · ${Data.myRunning(p.key) ? `${UI.clock(Data.myRunning(p.key))} · ${UI.owed(Data.myRunning(p.key))}` : `${UI.fmtDur(Date.now() - p.started_at)}${p.fee?.cents > 0 ? " · " + UI.money(p.fee.cents) : ""}`}</span>
+              ${due ? `<span class="badge reserved">paguhet në dalje</span>` : ""}</span>
+            <span class="row-btns">${due ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(p.key)}">Paguaj ${UI.owed(due)}</button>` : ""}
               <a class="btn btn-sm${due ? "" : " btn-primary"}" href="#/find?key=${encodeURIComponent(p.key)}">Gjej</a></span></div>`;
         }).join("")}
         ${pending ? `<div class="row-item"><span><b class="mono">${UI.esc(pending.key)}</b> <span class="muted small">QR i skanuar — në pritje të sensorit</span></span></div>` : ""}
         ${waiting.map((r) => {
           const due = r.paid === false && r.amount_cents > 0;
           return `
-          <div class="row-item"><span><b class="mono">${UI.esc(r.key)}</b> <span class="muted small">rezervuar · ${UI.fmtDt(r.starts_at)}</span>
-              ${r.amount_cents > 0 ? `<span class="badge ${due ? "occupied" : "free"}">${due ? "pa pagesë" : "e paguar"}</span>` : ""}</span>
-            <span class="row-btns">${due ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(r.key)}">Paguaj ${UI.money(r.amount_cents)}</button>` : ""}
+          <div class="row-item"><span><b class="mono">${UI.esc(r.key)}</b> <span class="muted small">rezervuar · ${r.running ? `${UI.clock(r)} · ${UI.owed(r)}` : UI.fmtDt(r.starts_at)}</span>
+              ${r.amount_cents > 0 ? `<span class="badge ${due ? "reserved" : "free"}">${due ? "paguhet në dalje" : "e paguar"}</span>` : ""}</span>
+            <span class="row-btns">
               <a class="btn btn-sm" href="#/find?key=${encodeURIComponent(r.key)}">Rruga</a>
-              ${API.store.visitor || API.reservationTokenOf(r.key) ? `<button class="btn btn-sm btn-ghost" data-cancel="${UI.esc(r.key)}">Anulo</button>` : ""}</span></div>`;
+              ${API.store.visitor || API.reservationTokenOf(r.key) ? `<button class="btn btn-sm btn-ghost" data-cancel="${UI.esc(r.key)}">${r.running ? "Paguaj dhe anulo" : "Anulo"}</button>` : ""}</span></div>`;
         }).join("")}
-        ${!parking.length && !pending && !waiting.length ? `<p class="muted small" style="padding:6px 0">S'ke veturë të parkuar dhe as rezervim. Zgjidh një vend në hartë.</p>` : ""}
+        ${Data.mine.unpaid.map(unpaidRow).join("")}
+        ${!parking.length && !pending && !waiting.length && !Data.mine.unpaid.length ? `<p class="muted small" style="padding:6px 0">S'ke veturë të parkuar dhe as rezervim. Zgjidh një vend në hartë.</p>` : ""}
       </div>
       <div class="sp-actions"><a class="btn btn-ghost btn-sm" href="#/reserve">Rezervo</a><a class="btn btn-ghost btn-sm" href="#/qr">QR · Faturat</a>
         <button class="btn btn-ghost btn-sm" id="mineEdit" type="button">Ndrysho veturën</button></div>`;
     UI.$("mineEdit").onclick = () => Account.open();
-    el.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = () => Flow.payFor(b.dataset.pay)));
+    el.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = () => Flow.payFor(b.dataset.pay, b.dataset.start ? +b.dataset.start : undefined)));
     el.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => {
       b.disabled = true;
-      try { await API.cancelReserve(b.dataset.cancel); UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); }
+      try { if (await Flow.cancel(b.dataset.cancel)) { UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); } else b.disabled = false; }
       catch (e) { UI.toast(e.message, "error"); b.disabled = false; }
     }));
   },
@@ -1252,9 +1339,9 @@ const Views = (window.Views = {
       return "S'kam të ruajtur asnjë vend për veturën tënde. Kur të parkosh, skano QR-kodin e vendit.";
     }
     if (has("pages", "pagu", "fatur", "çmim", "cmim", "kushton", "tarif", "euro")) {
-      return `Rezervimi ka faturë: <b>${UI.money(UI.tariff.rate_cents)}</b> për orë (me orar daljeje) ose <b>${UI.money(UI.tariff.open_cents)}</b> fikse (pa orar). Paguhet online sapo rezervon, ose më vonë duke skanuar QR-në e faturës. Pa pagesë rampa nuk hapet. <a href="#/qr">Faturat e mia →</a>`;
+      return `Çmimi është <b>${UI.money(UI.tariff.rate_cents)}</b> për orë. Koha fillon sapo të rezervosh. Paguan kur largohesh ose kur e anulon; pa pagesë rampa nuk hapet. <a href="#/qr">Faturat e mia →</a>`;
     }
-    if (has("rezerv")) return `Kliko një vend të lirë në hartë dhe shtyp «Rezervo» (ose hap <a href="#/reserve">Rezervo</a>). Mjafton targa — pa regjistrim; herën tjetër vetëm konfirmon «Po, rezervo». Pastaj paguaj faturën online (${UI.money(UI.tariff.open_cents)} pa orar · ${UI.money(UI.tariff.rate_cents)}/orë me orar) — pa pagesë rampa nuk hapet.`;
+    if (has("rezerv")) return `Kliko një vend të lirë në hartë dhe shtyp «Rezervo» (ose hap <a href="#/reserve">Rezervo</a>). Mjafton targa — pa regjistrim; herën tjetër vetëm konfirmon «Po, rezervo». Koha e pagesës fillon sapo të rezervosh (${UI.money(UI.tariff.rate_cents)}/orë) — pa pagesë rampa nuk hapet.`;
     if (has("qr", "skan", "kod")) return "Te Parking 1 (maketa) çdo vend ka QR-kodin e vet: skanoje kur parkon dhe shtyp «Ruaje» — pa skanim barriera e daljes nuk hapet. Vendin e rezervuar e verifikon vetëm rezervuesi: kujtdo tjetër i del njoftimi «vendi është i rezervuar — ndërro vendin». Te Parking 2–4 QR-ja është vetëm për faturën dhe pagesën online të rezervimit.";
     if (has("barrier", "ramp", "dal", "dil")) return "Në Parking 1 barriera e daljes hapet vetëm për veturat që e kanë skanuar QR-kodin e vendit (LCD: «NDAL! PA QR-KOD»). Për rezervimet, rampa hapet vetëm pasi të paguhet fatura (LCD: «NDAL! PA PAGESË»).";
     if (has("lcd", "ekran")) return "LCD-ja e maketës tregon sa vende ka, sa janë të lira, të zëna dhe të rezervuara, pastaj hartën e 6 vendeve: ▢ i lirë, ■ i zënë me QR, ▣ i zënë pa QR, R i rezervuar. E njëjta LCD shfaqet edhe në hartën 3D/2D të Parking 1.";
@@ -1326,12 +1413,12 @@ const Views = (window.Views = {
           ${note ? `<div class="alert error">${UI.esc(note)}</div>` : ""}
           ${result?.moved_from?.length ? `<p class="hint">Vendi i mëparshëm ${UI.esc(result.moved_from.join(", "))} u lirua.</p>` : ""}
           ${d.has_sensor ? `<p class="hint${due ? " due" : ""}">${due
-            ? "Fatura e rezervimit s'është paguar — barriera e daljes nuk hapet pa pagesë."
+            ? "Kur ta përfundosh parkimin paguaj faturën — pastaj barriera e daljes hapet për ty."
             : mine ? "QR-kodi u verifikua: kur të largohesh, barriera e daljes hapet vetë për ty."
             : "Sapo sensori ta shohë veturën, vendi verifikohet dhe barriera e daljes hapet për ty."}</p>` : ""}
           <div class="sp-actions">
-            ${due ? `<button class="btn btn-primary" id="spPay">Paguaj faturën ${UI.money(due.amount_cents)}</button>` : ""}
-            <a class="btn${due ? "" : " btn-primary"}" href="#/find?key=${encodeURIComponent(key)}">Gjej veturën në hartë</a>
+            ${due && d.has_sensor ? `<button class="btn btn-primary" id="spPay">Paguaj faturën ${UI.money(due.amount_cents)}</button>` : ""}
+            <a class="btn${due && d.has_sensor ? "" : " btn-primary"}" href="#/find?key=${encodeURIComponent(key)}">Gjej veturën në hartë</a>
             ${mine && !d.has_sensor ? `<button class="btn btn-danger" id="spLeave">Po largohem</button>` : ""}
             <a class="btn btn-ghost" href="#/">Ballina</a>
           </div>`;
@@ -1375,7 +1462,6 @@ const Views = (window.Views = {
         body = `
           <div class="alert info">Te <b>${lot.name}</b> nuk ka QR-kod vendi: QR-ja përdoret vetëm për <b>faturën dhe pagesën online</b> të rezervimit.</div>
           <div class="sp-actions">
-            ${due ? `<button class="btn btn-primary" id="spPay">Paguaj faturën ${UI.money(due.amount_cents)}</button>` : ""}
             ${st === "free" ? `<a class="btn btn-primary" href="#/reserve?key=${encodeURIComponent(key)}">Rezervo këtë vend</a>` : ""}
             <a class="btn" href="#/find?key=${encodeURIComponent(key)}">Shih vendin në hartë</a>
             <a class="btn btn-ghost" href="#/qr">Faturat e mia</a>
@@ -1384,15 +1470,14 @@ const Views = (window.Views = {
         const myRes = Data.myReservation(key) || (reservedHere() ? Data.reservationOf(key) : null);
         body = `
           ${claim ? `<div class="alert info">Shkruaj targën me të cilën është bërë rezervimi i këtij vendi.</div>` : ""}
-          ${!claim && myRes ? `<div class="alert ${due ? "error" : "ok"}">${due
-            ? "Ky është vendi yt i rezervuar, por fatura s'është paguar ende — pa pagesë barriera e daljes nuk hapet."
+          ${!claim && myRes ? `<div class="alert ok">${due
+            ? "Ky është vendi yt i rezervuar. Ruaje skanimin tani; fatura paguhet para daljes."
             : "Ky është vendi yt i rezervuar. Ruaje skanimin që të verifikohesh."}</div>` : ""}
           <div id="spAlert">${note ? `<div class="alert error">${UI.esc(note)}</div>` : ""}</div>
           <form id="spForm" novalidate>
             ${Who.html("sp", { ask: claim ? "A është kjo vetura e rezervimit?" : "A je me këtë veturë?" })}
             <button class="btn btn-primary btn-block btn-lg" id="spBtn" type="submit">✓ ${me ? "Po, ruaje vendin" : "Ruaje — parkova këtu"}</button>
           </form>
-          ${due ? `<button class="btn btn-block mt" id="spPay" type="button">Paguaj faturën ${UI.money(due.amount_cents)}</button>` : ""}
           <p class="hint mt">Pa e ruajtur këtë skanim, barriera e daljes nuk hapet për veturën tënde.${myRes && !claim && reservedHere() && !Data.myReservation(key) ? " Rezervove për një veturë tjetër? Zgjidh «Veturë tjetër» dhe shkruaj targën e rezervimit." : ""}</p>
           ${claim ? `<button type="button" class="link-btn" id="spBack">← Kthehu te vendet e lira</button>` : ""}`;
       }
@@ -1412,7 +1497,7 @@ const Views = (window.Views = {
       if (spPay) spPay.onclick = () => Flow.payFor(key);
       const leave = UI.$("spLeave");
       if (leave) leave.onclick = async () => {
-        try { await API.leaveParking(key); UI.toast(`U largove nga ${key}`, "ok"); result = null; await Live.refreshAnd(true); paint(); }
+        try { if (await Flow.leave(key)) { UI.toast(`U largove nga ${key}`, "ok"); result = null; await Live.refreshAnd(true); paint(); } }
         catch (e) { UI.toast(e.message, "error"); }
       };
       v.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => this.showOnMap(b.dataset.go)));
@@ -1612,10 +1697,11 @@ const Views = (window.Views = {
           <div class="row-item"><span>Kati</span><b>${ParkGeo.floorLabel(key)}</b></div>
           ${mine ? `<div class="row-item"><span>Targa</span><b class="mono">${UI.esc(mine.plate)}</b></div>
                     <div class="row-item"><span>E parkuar prej</span><b>${UI.fmtDur(Date.now() - mine.started_at)}</b></div>` : ""}
+          ${Data.myRunning(key) ? `<div class="row-item"><span>Koha e pagesës</span><b>${UI.clock(Data.myRunning(key))} · ${UI.owed(Data.myRunning(key))}</b></div>` : ""}
           <div class="row-item"><span>Rruga nga hyrja</span><b>≈ ${meters} m · ${Math.max(1, Math.round(meters / 75))} min në këmbë</b></div>
         </div>
         ${mine && lot.id === "A" ? `<p class="hint mt${Data.myDue(key) ? " due" : ""}">${Data.myDue(key)
-          ? "Fatura e rezervimit s'është paguar — barriera e daljes nuk hapet pa pagesë."
+          ? "Kur ta përfundosh parkimin paguaj faturën — pastaj barriera e daljes hapet për ty."
           : "QR-kodi yt u verifikua — barriera e daljes hapet për ty. Vendi lirohet vetë kur vetura largohet (sensori)."}</p>` : ""}
         ${!mine && myRes && lot.id === "A" ? `<p class="hint mt">Vendi shfaqet me «R» në LCD-në e maketës. Parko aty dhe skano QR-kodin e vendit — vetëm ti mund ta verifikosh.</p>` : ""}
         <div class="sp-actions">
@@ -1626,7 +1712,10 @@ const Views = (window.Views = {
       const leave = UI.$("findLeave");
       if (leave) leave.onclick = async () => {
         leave.disabled = true;
-        try { await API.leaveParking(key); UI.toast(`U largove nga ${key} — rrugë të mbarë!`, "ok"); await Data.refreshMine(); location.hash = "#/"; }
+        try {
+          if (await Flow.leave(key)) { UI.toast(`U largove nga ${key} — rrugë të mbarë!`, "ok"); await Data.refreshMine(); location.hash = "#/"; }
+          else leave.disabled = false;
+        }
         catch (e) { UI.toast(e.message, "error"); leave.disabled = false; }
       };
       const park = UI.$("findPark");
@@ -1683,9 +1772,9 @@ const Views = (window.Views = {
           <div class="card card-pad mt">
             <h3>Si funksionon?</h3>
             <ol class="steps">
-              <li>Zgjidh vendin dhe shtyp «Rezervo» — vendi mbahet për ty dhe del fatura.</li>
-              <li>Paguaj faturën online: menjëherë, ose më vonë duke skanuar QR-në e saj. <b>Pa pagesë rampa nuk hapet.</b></li>
-              <li>Parking 2–4: kur të mbërrish shtyp «Parko këtu» — rampa hapet me faturë të paguar.</li>
+              <li>Zgjidh vendin dhe shtyp «Rezervo». Vendi mbahet për ty dhe fillon koha e pagesës.</li>
+              <li>Kur të mbërrish te Parking 2–4 shtyp «Parko këtu». Hyn pa paguar.</li>
+              <li>Kur ta përfundosh parkimin shtyp «Po largohem». <b>Paguan aty dhe del.</b> Pa pagesë vendi nuk lirohet dhe rampa e daljes nuk hapet.</li>
               <li>Parking 1 (maketa): vendi shfaqet me «R» në LCD; parko aty dhe skano QR-kodin e vendit. Kushdo tjetër që parkon aty merr njoftimin «ndërro vendin».</li>
             </ol>
           </div>
@@ -1695,7 +1784,7 @@ const Views = (window.Views = {
     const paintMine = () => {
       const el = UI.$("resMine");
       if (!el) return;
-      const list = Data.mine.reservations;
+      const list = Data.mine.reservations, unpaid = Data.mine.unpaid;
       el.innerHTML = `
         <h3>Rezervimet e mia</h3>
         <div class="list-rows">
@@ -1703,18 +1792,19 @@ const Views = (window.Views = {
             const tk = API.reservationTokenOf(r.key);
             const due = r.paid === false && r.amount_cents > 0;
             return `<div class="row-item"><span><b class="mono">${UI.esc(r.key)}</b> <span class="muted small">${UI.fmtDt(r.starts_at)}${r.until ? " – " + UI.hm(r.until) : " · pa orar"} · <span class="mono">${UI.esc(r.plate || "")}</span></span>
-                ${r.amount_cents > 0 ? `<span class="muted small">· ${UI.money(r.amount_cents)}</span> <span class="badge ${due ? "occupied" : "free"}">${due ? "pa pagesë" : "e paguar"}</span>` : ""}</span>
+                ${r.amount_cents > 0 ? `<span class="muted small">· ${r.running ? UI.clock(r) + " · " : ""}${UI.owed(r)}</span> <span class="badge ${due ? "reserved" : "free"}">${due ? "paguhet në dalje" : "e paguar"}</span>` : ""}</span>
               <span class="row-btns">${UI.badge(r.status === "active" ? "occupied" : "reserved")}
-                ${due && tk ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(r.key)}">Paguaj</button>` : ""}
+                ${due && tk && r.status === "active" && !UI.lotOf(r.key)?.online ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(r.key)}">Paguaj</button>` : ""}
                 <a class="btn btn-sm" href="#/find?key=${encodeURIComponent(r.key)}">Rruga</a>
                 ${tk ? `<a class="btn btn-sm" href="#/r/${encodeURIComponent(tk)}">Fatura</a>` : ""}
-                ${r.status === "reserved" && (tk || API.store.visitor) ? `<button class="btn btn-sm btn-ghost" data-cancel="${UI.esc(r.key)}">Anulo</button>` : ""}</span></div>`;
-          }).join("") : `<p class="muted small" style="padding:8px 0">Rezervimet e tua shfaqen këtu.</p>`}
+                ${r.status === "reserved" && (tk || API.store.visitor) ? `<button class="btn btn-sm btn-ghost" data-cancel="${UI.esc(r.key)}">${r.running ? "Paguaj dhe anulo" : "Anulo"}</button>` : ""}</span></div>`;
+          }).join("") : unpaid.length ? "" : `<p class="muted small" style="padding:8px 0">Rezervimet e tua shfaqen këtu.</p>`}
+          ${unpaid.map(unpaidRow).join("")}
         </div>`;
-      el.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = () => Flow.payFor(b.dataset.pay)));
+      el.querySelectorAll("[data-pay]").forEach((b) => (b.onclick = () => Flow.payFor(b.dataset.pay, b.dataset.start ? +b.dataset.start : undefined)));
       el.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => {
         b.disabled = true;
-        try { await API.cancelReserve(b.dataset.cancel); UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); }
+        try { if (await Flow.cancel(b.dataset.cancel)) { UI.toast("Rezervimi u anulua", "ok"); await Live.refreshAnd(true); } else b.disabled = false; }
         catch (e) { UI.toast(e.message, "error"); b.disabled = false; }
       }));
     };
@@ -1760,21 +1850,23 @@ const Views = (window.Views = {
     const qrUrl = `${UI.qrBase()}/#/r/${encodeURIComponent(token)}`;
     const inv = r.invoice || { amount_cents: 0, paid: true };
     const due = !inv.paid && inv.amount_cents > 0;
-    const payable = due && ["reserved", "active", "completed"].includes(r.status);
+    const owes = r.status === "expired" && due && !!inv.since;   // s'erdhi: paguhet koha e mbajtur
+    const payable = due && (["reserved", "active", "completed"].includes(r.status) || owes);
     const ST = {
       reserved: ["reserved", "Rezervuar — në pritje të ardhjes"],
       active: ["occupied", "Aktiv — vetura është në parking"],
       completed: ["free", "Përfunduar — faleminderit!"],
       cancelled: ["unknown", "Anuluar"],
-      expired: ["unknown", "Skaduar — rezervimi nuk u përdor në kohë"],
+      expired: ["unknown", owes ? "Skaduar — vendi u mbajt për ty, prandaj fatura mbetet për t'u paguar" : "Skaduar — rezervimi nuk u përdor në kohë"],
     }[r.status] || ["unknown", r.status];
     const payBadge = inv.amount_cents <= 0 ? `<span class="badge free">Falas</span>`
       : inv.paid ? `<span class="badge free">E paguar</span>`
-      : payable ? `<span class="badge occupied">E papaguar</span>`
+      : payable ? `<span class="badge ${r.status === "completed" || owes ? "occupied" : "reserved"}">${r.status === "completed" || owes ? "E papaguar" : "Paguhet në dalje"}</span>`
       : `<span class="badge unknown">E anuluar</span>`;
-    const desc = inv.hours
+    const waiting = r.status === "reserved" && due && !inv.running;       // shuma dihet vetëm në dalje
+    const desc = !waiting && !inv.running && inv.hours
       ? `${inv.hours} orë × ${UI.money(Math.round(inv.amount_cents / inv.hours))}`
-      : "tarifë fikse · pa orar daljeje";
+      : `${UI.money(inv.rate_cents)}/orë · sipas kohës reale`;
 
     v.innerHTML = `
       <div class="page-head"><div><h1>Fatura e rezervimit</h1><p>${UI.esc(lot.name)} · ${UI.esc(lot.title)} · ${ParkGeo.floorLabel(r.key)}</p></div>
@@ -1794,11 +1886,12 @@ const Views = (window.Views = {
               <div class="row-item"><span>Rezervim parkingu</span><b>${desc}</b></div>
               ${inv.paid && inv.paid_at ? `<div class="row-item"><span>Paguar më</span><b>${UI.fmtDt(inv.paid_at)} · ${UI.esc(UI.PAY_METHOD[inv.method] || "")}</b></div>` : ""}
             </div>
-            <div class="price-line big"><span>Totali</span><b>${UI.money(inv.amount_cents)}</b></div>
+            ${inv.running ? `<div class="price-line"><span>Koha e pagesës</span><b>${UI.clock(inv)}</b></div>` : ""}
+            <div class="price-line big"><span>${inv.running ? "Deri tani" : "Totali"}</span><b>${waiting ? "del në dalje" : UI.owed({ ...inv, key: r.key })}</b></div>
           </div>
-          ${payable ? `<button class="btn btn-primary btn-block btn-lg" id="btnPay" type="button">Paguaj online ${UI.money(inv.amount_cents)}</button>
-            <p class="hint center mt due">Pa pagesë rampa nuk hapet${r.has_sensor ? " (barriera e daljes së maketës)" : ""}.</p>` : ""}
-          ${inv.paid && inv.amount_cents > 0 && ["reserved", "active"].includes(r.status) ? `<div class="alert ok" style="margin-top:12px">✓ Fatura është paguar — rampa hapet për veturën tënde.</div>` : ""}
+          ${payable && (r.status === "completed" || owes || (r.status === "active" && r.has_sensor)) ? `<button class="btn btn-primary btn-block btn-lg" id="btnPay" type="button">Paguaj online ${UI.owed({ ...inv, key: r.key })}</button>` : ""}
+          ${payable && r.status !== "completed" && !owes ? `<p class="hint center mt">${waiting ? "Koha e pagesës fillon në orën e rezervimit. Deri atëherë mund ta anulosh falas." : "Fatura paguhet para daljes ose kur e anulon rezervimin. Çdo orë e nisur paguhet e plotë."}</p>` : ""}
+          ${inv.paid && inv.amount_cents > 0 && ["reserved", "active"].includes(r.status) ? `<div class="alert ok" style="margin-top:12px">✓ Fatura është paguar — dalja hapet për veturën tënde.</div>` : ""}
         </div>
         <div>
           <div class="card card-pad center">
@@ -1815,16 +1908,15 @@ const Views = (window.Views = {
               ${r.duration_s != null ? `<div class="row-item"><span>${r.status === "active" ? "Në parking prej" : "Qëndrimi zgjati"}</span><b>${UI.fmtDur(r.duration_s * 1000)}</b></div>` : ""}
             </div>
             <div class="sp-actions">
-              ${r.status === "reserved" && !r.has_sensor && !due ? `<button class="btn btn-primary" id="btnCheckin">✓ Mbërrita — hap rampën</button>` : ""}
-              ${r.status === "active" && !r.has_sensor ? `<button class="btn btn-danger" id="btnCheckout">Po dal — liro vendin</button>` : ""}
+              ${r.status === "reserved" && !r.has_sensor ? `<button class="btn btn-primary" id="btnCheckin">✓ Mbërrita — hap rampën</button>` : ""}
+              ${r.status === "active" && !r.has_sensor ? `<button class="btn btn-danger" id="btnCheckout">${due ? "Paguaj dhe dil" : "Po dal — liro vendin"}</button>` : ""}
               ${["reserved", "active"].includes(r.status) ? `<a class="btn" href="#/find?key=${encodeURIComponent(r.key)}">Trego rrugën te vendi</a>` : ""}
-              ${r.status === "reserved" ? `<button class="btn btn-ghost" id="btnCancelR">Anulo rezervimin</button>` : ""}
+              ${r.status === "reserved" ? `<button class="btn btn-ghost" id="btnCancelR">${inv.running ? "Paguaj dhe anulo" : "Anulo rezervimin"}</button>` : ""}
               ${["completed", "cancelled", "expired"].includes(r.status) ? `<a class="btn btn-primary" href="#/reserve">Rezervim i ri</a>` : ""}
             </div>
-            ${r.status === "reserved" && !r.has_sensor && due ? `<p class="hint mt due">Paguaj faturën që të hapet rampa — pastaj shtyp «Mbërrita».</p>` : ""}
-            ${r.has_sensor && r.status === "reserved" ? `<p class="hint mt">Maketa fizike: vendi shfaqet me «R» në LCD. ${due ? "Paguaj faturën — pa pagesë barriera e daljes nuk hapet." : "Parko në këtë vend dhe skano QR-kodin e tij — vetëm kështu verifikohesh dhe barriera e daljes hapet."}</p>` : ""}
+            ${r.has_sensor && r.status === "reserved" ? `<p class="hint mt">Maketa fizike: vendi shfaqet me «R» në LCD. Parko në këtë vend dhe skano QR-kodin e tij — vetëm kështu verifikohesh dhe barriera e daljes hapet.</p>` : ""}
             ${r.has_sensor && r.status === "active" ? `<p class="hint mt">Vetura është në vend dhe QR-kodi u skanua. ${due ? "Barriera e daljes hapet sapo të paguhet fatura." : "Rezervimi mbyllet vetë kur vetura largohet."}</p>` : ""}
-            ${!r.has_sensor && r.status === "reserved" && !due ? `<p class="hint mt">Vendi mbahet për ty 2 orë nga ora e hyrjes. Kur të mbërrish, shtyp «Mbërrita».</p>` : ""}
+            ${!r.has_sensor && r.status === "reserved" ? `<p class="hint mt">Vendi mbahet për ty 2 orë nga ora e hyrjes. Kur të mbërrish, shtyp «Mbërrita».</p>` : ""}
           </div>
         </div>
       </div>`;
@@ -1839,9 +1931,13 @@ const Views = (window.Views = {
     const ci = UI.$("btnCheckin");
     if (ci) ci.onclick = () => act(() => API.reservationCheckin(token), "Rampa u hap — mirë se erdhe!");
     const co = UI.$("btnCheckout");
-    if (co) co.onclick = () => act(() => API.reservationCheckout(token), "Check-out u krye — rrugë të mbarë!");
+    const checkout = () => act(() => API.reservationCheckout(token), "Check-out u krye — rrugë të mbarë!");
+    if (co) co.onclick = () => (due ? Flow.pay(token, () => { UI.closeModal(); return checkout(); }) : checkout());
     const cx = UI.$("btnCancelR");
-    if (cx) cx.onclick = () => act(() => API.reservationCancel(token), "Rezervimi u anulua");
+    if (cx) cx.onclick = async () => {
+      try { if (await Flow.cancel(r.key, token)) { UI.toast("Rezervimi u anulua", "ok"); Router.render(); } }
+      catch (e) { UI.toast(e.message, "error"); }
+    };
   },
 
   /* ===== QR Parking =====
@@ -1860,7 +1956,7 @@ const Views = (window.Views = {
       for (const m of [...API.store.myReservations].reverse().slice(0, 6)) {
         try {
           const r = await API.reservation(m.token);
-          const unpaidDone = r.status === "completed" && r.invoice && !r.invoice.paid && r.invoice.amount_cents > 0;
+          const unpaidDone = (r.status === "completed" || (r.status === "expired" && r.invoice?.since)) && r.invoice && !r.invoice.paid && r.invoice.amount_cents > 0;
           if (["reserved", "active"].includes(r.status) || unpaidDone) out.push({ token: m.token, r });
         } catch { /* token i vjetër — kalohet */ }
       }
@@ -1877,6 +1973,9 @@ const Views = (window.Views = {
           <span class="kicker">Parking 1 · maketa fizike</span>
           <h3>Parkova — skano QR-në e vendit</h3>
           <p class="muted small">Hape kamerën e telefonit dhe drejtoje te QR-kodi i ngjitur te vendi. S'mund ta skanosh? Shkruaj kodin që është nën QR:</p>
+          <label class="btn btn-ghost mt" for="qrImage">Lexo QR nga fotografia</label>
+          <input type="file" id="qrImage" accept="image/*" hidden>
+          <div id="photoReader"></div>
           <form id="codeForm" class="inline-form mt">
             <input id="codeIn" class="plate-input" maxlength="8" placeholder="p.sh. A-P3" aria-label="Kodi i vendit">
             <button class="btn btn-primary" type="submit">Vazhdo</button>
@@ -1886,7 +1985,7 @@ const Views = (window.Views = {
             <li>Parko dhe skano QR-kodin e vendit (A-P1 … A-P6).</li>
             <li>Shtyp «Ruaje» — mjafton targa, pa regjistrim (herën tjetër vetëm konfirmon).</li>
             <li><b>Pa skanim dhe verifikim rampa e daljes nuk hapet</b> — LCD-ja shkruan «NDAL! PA QR-KOD».</li>
-            <li>Ke rezervuar? Parko te vendi yt dhe skano QR-kodin e tij — me faturë të paguar dalja hapet.</li>
+            <li>Ke rezervuar? Parko te vendi yt dhe skano QR-kodin e tij. Para daljes paguaj faturën dhe barriera hapet.</li>
             <li>Vend i rezervuar nga dikush tjetër? Skanimi refuzohet: <b>ndërro vendin e parkimit</b>.</li>
           </ol>
         </div>
@@ -1896,8 +1995,8 @@ const Views = (window.Views = {
           <p class="muted small">Këtu nuk ka QR te vendet. Kur rezervon, merr QR-në e faturës: e hap me telefon, e sheh shumën dhe e paguan online.</p>
           <ol class="steps mt">
             <li>Rezervo vendin nga harta ose te «Rezervo».</li>
-            <li>Paguaj faturën menjëherë, ose skano QR-në e saj më vonë.</li>
-            <li>Kur të mbërrish shtyp «Parko këtu» — <b>rampa hapet vetëm me faturë të paguar</b>.</li>
+            <li>Kur të mbërrish shtyp «Parko këtu». Hyn pa paguar.</li>
+            <li>Kur ta përfundosh parkimin shtyp «Po largohem» — <b>paguan dhe del</b>.</li>
           </ol>
           <div class="sp-actions"><a class="btn btn-primary" href="#/reserve">Rezervo</a><a class="btn" href="#/map">Harta</a></div>
         </div>
@@ -1906,6 +2005,30 @@ const Views = (window.Views = {
       <div id="qrInvoices"></div>
       <div class="card card-pad mt" id="qrMine"></div>`;
 
+    // ParkSmart3D: lexo lokalisht vetëm kodet e vendeve dhe faturave.
+    UI.$("qrImage").onchange = async ({target}) => {
+      const file = target.files[0];
+      if (!file) return;
+      const feedback = UI.$("codeAlert");
+      feedback.textContent = "Duke lexuar QR…";
+      target.disabled = true;
+      try {
+        const reader = new Html5Qrcode("photoReader");
+        const text = (await reader.scanFile(file, false)).trim();
+        if (Router.stale(seq)) return;
+        const route = text.split("#/").pop();
+        if (/^r[/]rt_[a-f0-9]{64}$/.test(route)) location.hash = "#/" + route;
+        else if (/^(p[/])?A-P[1-6]$/.test(route)) {
+          UI.$("codeIn").value = route.split("/").pop();
+          UI.$("codeForm").requestSubmit();
+        } else feedback.textContent = "Ky kod nuk i përket një vendi ose fature AutoParking.";
+      } catch {
+        feedback.textContent = "QR-ja nuk u lexua. Provo një foto më të qartë ose shkruaj kodin.";
+      } finally {
+        target.value = "";
+        target.disabled = false;
+      }
+    };
     UI.$("codeForm").onsubmit = (e) => {
       e.preventDefault();
       const code = UI.$("codeIn").value.trim().toUpperCase().replace(/\s+/g, "");
@@ -1935,9 +2058,10 @@ const Views = (window.Views = {
             <div class="qr-box">${UI.qrSvg(`${UI.qrBase()}/#/r/${encodeURIComponent(token)}`, 3)}</div>
             <b class="mono">${UI.esc(r.key)}</b>
             <small>${UI.esc(inv.no || "")} · ${UI.esc((LOTS[r.sector] || {}).name || "")}</small>
-            <div class="inv-amount"><b>${UI.money(inv.amount_cents)}</b>
-              <span class="badge ${due ? "occupied" : "free"}">${due ? "E papaguar" : inv.amount_cents > 0 ? "E paguar" : "Falas"}</span></div>
-            ${due ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(token)}" type="button">Paguaj</button>` : ""}
+            ${inv.running ? `<small>Koha e pagesës ${UI.clock(inv)}</small>` : ""}
+            <div class="inv-amount"><b>${UI.owed({ ...inv, key: r.key, status: r.status })}</b>
+              <span class="badge ${due ? (["completed", "expired"].includes(r.status) ? "occupied" : "reserved") : "free"}">${due ? (["completed", "expired"].includes(r.status) ? "E papaguar" : "Paguhet në dalje") : inv.amount_cents > 0 ? "E paguar" : "Falas"}</span></div>
+            ${due && (["completed", "expired"].includes(r.status) || (r.status === "active" && r.has_sensor)) ? `<button class="btn btn-sm btn-primary" data-pay="${UI.esc(token)}" type="button">Paguaj</button>` : ""}
             <a class="btn btn-sm" href="#/r/${encodeURIComponent(token)}">Hap faturën</a>
           </div>`;
       }).join("")}</div>`;
@@ -1996,6 +2120,10 @@ API.config()
   .then((c) => {
     UI.serverPublicUrl = (c?.public_base_url || "").replace(/\/+$/, "");
     if (c?.tariff && Number.isFinite(c.tariff.rate_cents)) UI.tariff = c.tariff;
+    if (c?.pricing) UI.pricing = c.pricing;
   })
   .catch(() => { /* zhvillim lokal pa konfigurim — përdoret location.origin */ });
 Router.go();
+
+// Pa internet: shfaqet faqja «Nuk ka lidhje me serverin»
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("PWA:", e.message));

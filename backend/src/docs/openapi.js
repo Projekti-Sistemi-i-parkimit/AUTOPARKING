@@ -309,7 +309,7 @@ module.exports = {
         responses: {
           201: { description: "{ ok, key, plate, sector, label, has_sensor, state: parked|pending, moved_from, reservation }" },
           400: errorResponse("Mungon targa (pa llogari) ose targë e pavlefshme"),
-          402: errorResponse("Rezervimi im për këtë vend ka faturë të papaguar (code: \"unpaid\")"),
+          402: errorResponse("Vetëm te maketa: fatura e rezervimit paguhet para daljes (code: \"unpaid\")"),
           404: errorResponse("Kodi nuk njihet"),
           409: errorResponse("Vendi është i zënë, ose i rezervuar nga dikush tjetër: { code: \"spot_reserved\", key, free: [...] }"),
         },
@@ -429,7 +429,7 @@ module.exports = {
         summary: "Paguan online faturën e rezervimit (QR-ja e faturës)",
         description:
           "Pagesë demonstruese (simulim): nuk kërkohen dhe nuk ruhen të dhëna kartele. Idempotente. " +
-          "Pa pagesë rampa nuk hapet: check-in dhe «Parko këtu» kthejnë 402 te parkingjet online; te maketa " +
+          "Paguhet në fund: hyrja është e lirë, kurse check-out dhe «Po largohem» kthejnë 402 pa pagesë; te maketa " +
           "fizike vetura mbetet e paverifikuar. Nëse vetura është tashmë në vend, pagesa e verifikon qëndrimin. " +
           "`GET /api/reservation/{token}` kthen faturën te fusha `invoice` " +
           "({ no, issued_at, amount_cents, currency, hours, paid, paid_at, method }).",
@@ -444,8 +444,13 @@ module.exports = {
       post: {
         tags: ["Vizitorët"],
         summary: "Anulon rezervimin me token-in e tij (edhe pa llogari)",
+        description:
+          "Falas para se të nisë koha e pagesës. Pastaj kërkohet `method`: paguhen orët e nisura dhe rezervimi anulohet njëherësh.",
         parameters: [{ name: "token", in: "path", required: true, schema: { type: "string" } }],
-        responses: { 200: { description: "Rezervimi (status: cancelled)" }, 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi s'është më në pritje") },
+        requestBody: {
+          content: { "application/json": { schema: { type: "object", properties: { method: { type: "string", enum: ["card", "ebanking"] } } } } },
+        },
+        responses: { 200: { description: "Rezervimi (status: cancelled)" }, 402: errorResponse("Koha e pagesës ka filluar (code: \"cancel_unpaid\")"), 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi s'është më në pritje") },
       },
     },
     "/api/realtime": {

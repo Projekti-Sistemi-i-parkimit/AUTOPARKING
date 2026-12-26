@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoParking</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px;box-sizing:border-box;background:#07101f;color:#eaf2ff;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+img{border-radius:20px}h1{margin:0;font-size:24px}p{margin:0;color:#8fa3c2;max-width:36ch}
+button{border:0;border-radius:10px;padding:12px 22px;background:#2bb8ff;color:#04121f;font:inherit;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<img src="assets/icons/icon-192.png" width="84" height="84" alt="">
+<h1 id="h">Nuk ka lidhje me serverin</h1>
+<p id="p">Kontrollo internetin ose nise serverin me start_app.bat, pastaj provo sërish.</p>
+<button id="b" onclick="location.reload()">Provo sërish</button>
+<script>
+try {
+  if (localStorage.getItem("pi_lang") === "en") {
+    document.documentElement.lang = "en";
+    document.getElementById("h").textContent = "Can't reach the server";
+    document.getElementById("p").textContent = "Check your connection or start the server with start_app.bat, then try again.";
+    document.getElementById("b").textContent = "Try again";
+  }
+} catch (e) { /* mbetet shqip */ }
+</script>
+</body>
+</html>

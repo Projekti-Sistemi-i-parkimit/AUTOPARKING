@@ -3,15 +3,16 @@
 const { Router } = require("express");
 const { HttpError } = require("../middleware/errors");
 const { hashToken } = require("../lib/tokens");
+const { maskPlate } = require("../lib/privacy");
 
 // QR-ja e rezervimit: një URL e vetme me token unik (capability URL).
 // - Token-i NUK ruhet kurrë në server — vetëm hash-i i tij; pa token
 //   (p.sh. me ID numerike) nuk hapet asnjë informacion rezervimi.
 // - Skanimi (GET) kurrë nuk e ndryshon rezervimin — check-in/check-out
 //   janë POST të veçanta, të autorizuara nga vetë token-i i QR-së.
-// - QR-ja e rezervimit hap FATURËN dhe pagesën online. Pa pagesë rampa nuk
-//   hapet: check-in refuzohet (402) te parkingjet online, kurse te maketa
-//   fizike vetura mbetet e paverifikuar dhe barriera e daljes rri e mbyllur.
+// - QR-ja e rezervimit hap FATURËN dhe pagesën online. Hyrja është
+//   e lirë; paguhet në fund: pa pagesë check-out refuzohet (402) te parkingjet
+//   online, kurse te maketa fizike barriera e daljes rri e mbyllur.
 // - Te maketa fizike check-in bëhet me QR-kodin e VENDIT: rezervuesi parkon
 //   dhe e skanon kodin e ngjitur te vendi (POST /api/qr/scan).
 module.exports = function reservationRoutes(db, parking, hub) {
@@ -32,16 +33,8 @@ module.exports = function reservationRoutes(db, parking, hub) {
     return r;
   }
 
-  // Targa maskohet në faqen publike të QR-së (kapaciteti i URL-së mund të
-  // përcillet — mos ekspozo targën e plotë): "01-234-AB" → "01-•••-AB"
-  function maskPlate(p) {
-    const parts = String(p).split("-");
-    if (parts.length < 2) return p[0] + "•••";
-    return [parts[0], ...parts.slice(1, -1).map((x) => "•".repeat(x.length)), parts.at(-1)].join("-");
-  }
-
   function view(r) {
-    const now = Date.now();
+    const now = Date.now(), bill = parking.billed(r);
     return {
       key: r.spot_key,
       sector: r.sector,
@@ -57,11 +50,13 @@ module.exports = function reservationRoutes(db, parking, hub) {
       invoice: {
         no: r.invoice_no || null,
         issued_at: r.created_at,
-        amount_cents: r.amount_cents || 0,
+        amount_cents: bill.amount_cents,
+        rate_cents: bill.rate_cents,
         currency: parking.tariff().currency,
-        // Përshkrimi i tarifës: me orar → orë × tarifë/orë; pa orar → tarifë fikse
-        hours: r.until != null ? Math.max(1, Math.ceil((r.until - r.starts_at) / 3600_000)) : null,
-        paid: parking.isPaid(r),
+        // Orët e faturuara: pas hyrjes ato reale, më parë ato të planifikuara (ose null)
+        hours: bill.hours ?? (r.until != null ? Math.max(1, Math.ceil((r.until - r.starts_at) / 3600_000)) : null),
+        paid: bill.paid,
+        since: bill.since, running: bill.running, credit_cents: bill.credit_cents,
         paid_at: r.paid_at || null,
         method: r.pay_method || null,
       },
@@ -91,7 +86,6 @@ module.exports = function reservationRoutes(db, parking, hub) {
     if (r.has_sensor) {
       throw new HttpError(409, "Te maketa fizike hyrja regjistrohet me QR-kodin e vendit: parko në vendin e rezervuar dhe skano kodin e ngjitur aty");
     }
-    if (!parking.isPaid(r)) throw new HttpError(402, parking.UNPAID_MSG);
     if (now < r.starts_at - 15 * 60_000) {
       throw new HttpError(409, "Ende herët — check-in hapet 15 minuta para orës së rezervimit");
     }
@@ -117,6 +111,10 @@ module.exports = function reservationRoutes(db, parking, hub) {
     if (r.has_sensor) {
       throw new HttpError(409, "Te maketa fizike dalja regjistrohet vetë kur vetura largohet nga vendi");
     }
+    const bill = parking.billed(r);
+    if (!bill.paid) {
+      throw new HttpError(402, parking.UNPAID_MSG, { code: "session_unpaid", key: r.spot_key, amount_cents: bill.amount_cents });
+    }
     // Lirimi real: mbyllet qëndrimi dhe rezervimi kalon "completed" me kohën
     // reale të daljes (services/parking.js → syncSession).
     parking.ingest([{ key: r.spot_key, status: "free" }], { recordReadings: false });
@@ -137,15 +135,15 @@ module.exports = function reservationRoutes(db, parking, hub) {
 
   // POST /api/reservation/:token/cancel — anulim me vetë token-in e QR-së
   // (kështu edhe mysafiri pa llogari e anulon rezervimin e vet).
-  // Vetëm rezervimi në pritje; ai aktiv përfundohet me check-out.
+  // Vetëm rezervimi në pritje; ai aktiv përfundohet me check-out. Pasi të ketë
+  // nisur koha e pagesës kërkohet { method }: paguhet dhe anulohet njëherësh.
   router.post("/reservation/:token/cancel", (req, res) => {
     const r = findByToken(req.params.token);
     if (r.status === "cancelled") return res.json(view(r));
     if (r.status !== "reserved") {
       throw new HttpError(409, `Rezervimi është "${r.status}" — nuk mund të anulohet`);
     }
-    db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(r.id);
-    hub.broadcast("reservation", { key: r.spot_key, action: "cancelled" });
+    parking.cancelReservation(r.id, (req.body || {}).method);
     res.json(view(findByToken(req.params.token)));
   });
 

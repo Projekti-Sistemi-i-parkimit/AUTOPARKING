@@ -31,7 +31,7 @@ test("ngjarjet e hyrjes/daljes regjistrohen dhe lexohen me filtrim", async () =>
   assert.equal(all.status, 200);
   assert.equal(all.json.total, 2);
 
-  const entries = await t.api("GET", "/api/events?type=entry");
+  const entries = await t.api("GET", "/api/events?type=entry", { token: await t.adminLogin() });
   assert.equal(entries.json.total, 1);
   assert.equal(entries.json.data[0].plate, "01-111-AA");
 });

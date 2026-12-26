@@ -40,10 +40,8 @@ const config = {
   // lokal: frontend-i atëherë përdor adresën aktuale të shfletuesit.
   // Në Render mjafton RENDER_EXTERNAL_URL (e vendos vetë platforma).
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, ""),
-  // Tarifa e REZERVIMIT (në cent): për orë kur rezervimi ka orar daljeje dhe
-  // fikse kur është "pa orar daljeje". 0 = rezervimet janë falas.
+  // Tarifa për orë (në cent). Paguhet koha reale e qëndrimit; 0 = falas.
   reservationRateCents: parseInt(process.env.RESERVATION_RATE_CENTS || "100", 10),
-  reservationOpenCents: parseInt(process.env.RESERVATION_OPEN_CENTS || "300", 10),
   // Pragjet e klasifikimit të distancës (shih README: ≤3cm = e zënë, ≤10cm = e lirë)
   occThresholdCm: parseFloat(process.env.OCC_THRESHOLD_CM || "3"),
   maxRangeCm: parseFloat(process.env.MAX_RANGE_CM || "10"),

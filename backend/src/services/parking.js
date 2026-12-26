@@ -116,24 +116,134 @@ function createParkingService(db, config, hub) {
   const RES_POLICY = { NOSHOW_MS: 2 * 3600_000, OPEN_HOLD_MS: 24 * 3600_000 };
 
   // ---------- Fatura e rezervimit ----------
-  // Me orar daljeje: tarifa për orë × orët e rezervuara (të rrumbullakuara
-  // lart, min. 1 orë). Pa orar daljeje: tarifë fikse.
+  // Paguhet koha REALE: nga hyrja deri te pagesa, çdo orë e nisur, min. 1 orë.
+  // Para hyrjes amount_cents është vetëm vlerësim (orari i planifikuar ose 1 orë).
   const cents = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : d);
-  const tariff = () => ({
-    rate_cents: cents(config.reservationRateCents, 100),
-    open_cents: cents(config.reservationOpenCents, 300),
+  // Çmimi dhe orari mund të caktohen për çdo parking nga paneli (settings.pricing);
+  // pa cilësim vlejnë RESERVATION_* nga environment-i dhe orari 24 orë.
+  const readPricing = db.prepare("SELECT value FROM settings WHERE key = 'pricing'");
+  let priced = {};
+  try { priced = JSON.parse(readPricing.get()?.value || "{}"); } catch { /* cilësim i dëmtuar → parazgjedhjet */ }
+  const tariff = (sector) => ({
+    rate_cents: cents(priced[sector]?.rate_cents, cents(config.reservationRateCents, 100)),
     currency: "EUR",
   });
-  function priceFor(start, end) {
-    const t = tariff();
-    if (end == null) return t.open_cents;
-    return Math.max(1, Math.ceil((end - start) / 3600_000)) * t.rate_cents;
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const hoursOf = (sector) => ({ opens: priced[sector]?.opens || "00:00", closes: priced[sector]?.closes || "00:00" });
+  const pricing = () => Object.fromEntries(
+    db.prepare("SELECT DISTINCT sector FROM spots ORDER BY sector").all().map(({ sector }) => [sector, { ...tariff(sector), ...hoursOf(sector) }]));
+  function setPricing(sector, body) {
+    const next = {};
+    for (const k of ["rate_cents"]) {
+      if (!Number.isInteger(body[k]) || body[k] < 0 || body[k] > 100_000) throw new HttpError(400, "Çmimi duhet të jetë mes 0 dhe 1000 €");
+      next[k] = body[k];
+    }
+    for (const k of ["opens", "closes"]) {
+      if (!HHMM.test(body[k] || "")) throw new HttpError(400, "Orari duhet të jetë si 08:00");
+      next[k] = body[k];
+    }
+    priced = { ...priced, [sector]: next };
+    db.prepare("INSERT INTO settings (key, value) VALUES ('pricing', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(priced));
+    hub.broadcast("pricing", pricing());
+    return next;
   }
+  // Orë e njëjtë hapjeje dhe mbylljeje = hapur 24 orë; mbyllja mund të jetë pas mesnate
+  function isOpenAt(sector, ts) {
+    const { opens, closes } = hoursOf(sector);
+    if (opens === closes) return true;
+    const d = new Date(ts), m = d.getHours() * 60 + d.getMinutes();
+    const [a, b] = [opens, closes].map((x) => +x.slice(0, 2) * 60 + +x.slice(3));
+    return a < b ? m >= a && m < b : m >= a || m < b;
+  }
+  function priceFor(start, end, sector) {
+    return hoursBilled(start, end ?? start) * tariff(sector).rate_cents;
+  }
+  function hoursBilled(from, to) { return Math.max(1, Math.ceil((to - from) / 3600_000)); }
+  // Sa mbetet për t'u paguar tani. Pas pagesës ka EXIT_MS për të dalë; kush
+  // rri më gjatë paguan vetëm orët shtesë. Te maketa pagesa e hap barrierën përfundimisht.
+  // Koha matet prej rezervimit (ose prej orës së zgjedhur), jo prej hyrjes; kush
+  // hyn më herët paguan prej hyrjes. Rezervimet e vjetra pa billed_from: prej hyrjes.
+  const billStart = (r) => r.billed_from == null ? r.checked_in_at ?? null : Math.min(r.billed_from, r.checked_in_at ?? Infinity);
+  const isRunning = (r, now = Date.now()) => r.status === "active" || (r.status === "reserved" && r.billed_from != null && now >= r.billed_from);
+  function reservationDue(r, spot, now = Date.now()) {
+    if (!r.amount_cents || r.status === "cancelled") return 0;
+    // Nuk erdhi fare: paguhet koha sa u mbajt vendi, deri kur rezervimi skadoi
+    if (r.status === "expired") {
+      if (r.billed_from == null || r.paid_at != null) return 0;
+      return hoursBilled(r.billed_from, r.until ?? r.starts_at + RES_POLICY.NOSHOW_MS) * tariff(spot.sector).rate_cents;
+    }
+    if (r.status === "reserved" && r.paid_at == null && isRunning(r, now)) return hoursBilled(r.billed_from, now) * tariff(spot.sector).rate_cents;
+    const paid = r.paid_at != null ? r.amount_cents : 0;
+    if (r.status !== "active") return paid ? 0 : r.amount_cents;
+    if (paid && (spot.has_sensor || (r.paid_at >= r.checked_in_at && now - r.paid_at <= EXIT_MS))) return 0;
+    return Math.max(0, hoursBilled(billStart(r), now) * tariff(spot.sector).rate_cents - paid);
+  }
+  // Rezervimi siç i shfaqet njeriut: shuma e çastit dhe a është paguar.
+  // r duhet të ketë edhe sector, has_sensor, checked_in_at dhe checked_out_at.
+  function billed(r) {
+    const now = Date.now(), due = reservationDue(r, r, now), rate = tariff(r.sector).rate_cents;
+    // since/running/credit_cents: faqja e numëron vetë kohën dhe shumën, sekondë pas sekonde
+    const clock = { since: billStart(r), running: due > 0 && isRunning(r, now), credit_cents: r.paid_at != null ? r.amount_cents || 0 : 0 };
+    const estimate = r.status === "cancelled" || (r.status === "reserved" && !clock.running) || (r.status === "expired" && !due);
+    if (estimate) return { ...clock, amount_cents: r.amount_cents || 0, paid: isPaid(r), rate_cents: rate,
+      hours: r.paid_at != null && r.billed_from != null && r.paid_at >= r.billed_from && rate ? Math.round(r.amount_cents / rate) : null };
+    if (r.status === "expired") return { ...clock, amount_cents: due, paid: false, rate_cents: rate, hours: rate ? Math.round(due / rate) : null };
+    const until = r.paid_at || r.checked_out_at || now;
+    return {
+      ...clock,
+      amount_cents: due || (isPaid(r) ? r.amount_cents || 0 : 0), paid: due === 0, rate_cents: rate,
+      hours: due && r.paid_at && rate ? Math.round(due / rate) : hoursBilled(billStart(r) ?? until, until),
+    };
+  }
+  // ---------- Qëndrimi pa rezervim (parkingjet online) ----------
+  // 15 minutat e para falas, pastaj tarifa për orë e parkingut, e rrumbullakuar
+  // lart. Maketa, veturat e simuluara dhe rezervimet s'kanë këtë pagesë.
+  const GRACE_MS = 15 * 60_000, EXIT_MS = 15 * 60_000;   // EXIT_MS: koha për të dalë pas pagesës
+  const activeReservation = db.prepare("SELECT * FROM reservations WHERE spot_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1");
+  function sessionFee(session, spot, now = Date.now()) {
+    const free = { cents: 0, rate_cents: tariff(spot.sector).rate_cents, free_until: session.started_at + GRACE_MS, covered: false, paid_at: session.paid_at || null };
+    if (spot.has_sensor || session.plate === "-" || session.phone === "sim") return { ...free, covered: true };
+    // Me rezervim koha matet te fatura e tij (pa 15 minutat falas: vendi u mbajt)
+    const r = activeReservation.get(spot.id);
+    if (r) return { ...free, covered: true, cents: reservationDue(r, spot, now) };
+    if (session.paid_at && now - session.paid_at <= EXIT_MS) return free;
+    const used = now - session.started_at;
+    const total = used <= GRACE_MS ? 0 : Math.ceil(used / 3600_000) * free.rate_cents;
+    return { ...free, cents: Math.max(0, total - (session.paid_at ? session.amount_cents || 0 : 0)) };
+  }
+  function paySession(spot, session, method) {
+    const now = Date.now(), fee = sessionFee(session, spot, now);
+    if (fee.cents > 0 && fee.covered) {
+      payReservation(activeReservation.get(spot.id).id, method);
+    } else if (fee.cents > 0) {
+      const before = session.paid_at ? session.amount_cents || 0 : 0;
+      db.prepare("UPDATE parking_sessions SET amount_cents = ?, paid_at = ?, pay_method = ? WHERE id = ?").run(before + fee.cents, now, method, session.id);
+      hub.broadcast("session_paid", { key: spot.spot_key });
+    }
+    return { paid_cents: fee.cents, exit_until: now + EXIT_MS };
+  }
+
+  // Anulimi: falas para se të nisë koha; pastaj vetëm bashkë me pagesën (method).
+  // Të dyja në një transaksion, që të mos mbetet i paguar por i paanuluar.
+  function cancelReservation(id, method) {
+    const r = db.prepare("SELECT r.*, s.spot_key, s.sector, s.has_sensor FROM reservations r JOIN spots s ON s.id = r.spot_id WHERE r.id = ?").get(id);
+    const now = Date.now(), due = isRunning(r, now) ? reservationDue(r, r, now) : 0;
+    if (due > 0 && !method) {
+      throw new HttpError(402, "Koha e pagesës ka filluar — paguaj që ta anulosh rezervimin",
+        { code: "cancel_unpaid", key: r.spot_key, amount_cents: due, since: billStart(r) });
+    }
+    db.transaction(() => {
+      if (due > 0) payReservation(id, method === "ebanking" ? "ebanking" : "card");
+      db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(id);
+    })();
+    hub.broadcast("reservation", { key: r.spot_key, action: "cancelled" });
+  }
+
   // E paguar = ka pagesë të regjistruar OSE s'ka shumë për t'u paguar
   // (rezervim falas / rresht i vjetër para faturimit).
   const isPaid = (r) => !r.amount_cents || r.paid_at != null;
   const UNPAID_MSG =
-    "Fatura e rezervimit nuk është paguar — paguaje online (QR-ja e rezervimit) që të hapet rampa";
+    "Fatura e rezervimit paguhet para daljes — paguaje kur ta përfundosh parkimin që të hapet rampa";
   // Vendi është i rezervuar nga dikush tjetër: skanimi i QR-së NUK e verifikon
   // veturën — shoferi njoftohet të ndërrojë vend (te maketa s'ka LED sinjalizuese).
   const reservedMsg = (key) =>
@@ -254,6 +364,11 @@ function createParkingService(db, config, hub) {
       }
       q.startSession.run(spot.id, "Vizitor", "-", now, null, null, null, null);
     } else if (open && status === "free") {
+      // Vetura iku pa paguar qëndrimin: shuma mbetet e shënuar si e papaguar
+      const fee = sessionFee(open, spot, now);
+      if (fee.cents > 0 && !fee.covered && !open.paid_at) db.prepare("UPDATE parking_sessions SET amount_cents = ? WHERE id = ?").run(fee.cents, open.id);
+      const r = activeReservation.get(spot.id);       // edhe fatura ngrihet te koha reale
+      if (r && r.paid_at == null) db.prepare("UPDATE reservations SET amount_cents = ? WHERE id = ?").run(reservationDue(r, spot, now), r.id);
       q.endSession.run(now, open.id);
       q.completeReservation.run(now, spot.id);
     }
@@ -343,11 +458,16 @@ function createParkingService(db, config, hub) {
             code: "spot_reserved", key: spot.spot_key,
           });
         }
-        // Rezervimi im, por fatura e papaguar → rampa e hyrjes nuk hapet
-        if (r && !isPaid(r)) throw new HttpError(402, UNPAID_MSG);
       }
       // Një veturë s'mund të jetë në dy vende online njëkohësisht → "u zhvendos"
       for (const other of q.otherOnlineSessions.all(spot.id, visitorId, visitorId, who.plate)) {
+        // Zhvendosja s'është rrugë për të ikur pa paguar: vendi i vjetër lirohet vetëm i paguar
+        const from = db.prepare("SELECT * FROM spots WHERE spot_key = ?").get(other.spot_key);
+        const fee = sessionFee(q.openSession.get(from.id), from, now);
+        if (fee.cents > 0) {
+          throw new HttpError(402, `Paguaj parkimin te ${other.spot_key} para se ta ndërrosh vendin`,
+            { code: "session_unpaid", key: other.spot_key, amount_cents: fee.cents });
+        }
         toFree.push(other.spot_key);
       }
       q.insertScan.run(spot.id, who.plate, visitorId, open ? open.id : null, now);
@@ -556,16 +676,18 @@ function createParkingService(db, config, hub) {
     const row = db.transaction(() => {
       const r = db
         .prepare(
-          `SELECT r.*, s.spot_key, s.has_sensor FROM reservations r
+          `SELECT r.*, s.spot_key, s.sector, s.has_sensor FROM reservations r
            JOIN spots s ON s.id = r.spot_id WHERE r.id = ?`
         )
         .get(id);
       if (!r) throw new HttpError(404, "Rezervimi nuk u gjet");
-      if (isPaid(r)) return r;
-      if (r.status === "cancelled" || r.status === "expired") {
+      const due = reservationDue(r, r, now);
+      if (isPaid(r) && !due) return r;
+      if (r.status === "cancelled" || (r.status === "expired" && !due)) {
         throw new HttpError(409, `Rezervimi është "${r.status}" — s'ka faturë për të paguar`);
       }
-      db.prepare("UPDATE reservations SET paid_at = ?, pay_method = ? WHERE id = ?").run(now, method, id);
+      const amount = (r.paid_at != null ? r.amount_cents : 0) + due;
+      db.prepare("UPDATE reservations SET amount_cents = ?, paid_at = ?, pay_method = ? WHERE id = ?").run(amount, now, method, id);
       justPaid = true;
       if (r.status === "active") {
         const open = q.openSession.get(r.spot_id);
@@ -602,6 +724,10 @@ function createParkingService(db, config, hub) {
   }
   const gateState = () => ({ status: combine(), gates: { ...gates } });
 
+  // Dëgjuesit e brendshëm të ndryshimeve (services/intelligence.js)
+  const listeners = [];
+  const onChanges = (fn) => listeners.push(fn);
+
   // Zbaton matjet dhe njofton klientët SSE vetëm për ndryshimet reale.
   function ingest(items, opts) {
     const changes = applyReadings(items, opts);
@@ -610,14 +736,15 @@ function createParkingService(db, config, hub) {
     }
     if (changes.length) {
       hub.broadcast("stats", stats(), "global");
+      for (const fn of listeners) fn(changes);
     }
     return changes;
   }
 
   return {
     classify, ingest, applyReadings, expireReservations, sweepOfflineSensors,
-    stats, stateSnapshot, registerScan, refuseAnonymousScan, setGate, gateState,
-    tariff, priceFor, isPaid, payReservation, UNPAID_MSG,
+    stats, stateSnapshot, registerScan, refuseAnonymousScan, cancelReservation, setGate, gateState,
+    tariff, priceFor, billed, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, isPaid, payReservation, UNPAID_MSG,
   };
 }
 

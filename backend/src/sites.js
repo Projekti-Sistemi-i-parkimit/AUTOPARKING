@@ -12,6 +12,7 @@ const path = require("path");
 const http = require("http");
 const https = require("https");
 const express = require("express");
+const { compressedStatic } = require("./lib/static-gzip");
 
 const FRONTEND_DIR = path.join(__dirname, "..", "..", "frontend");
 const SHARED_DIR = path.join(FRONTEND_DIR, "shared");
@@ -19,8 +20,11 @@ const SHARED_DIR = path.join(FRONTEND_DIR, "shared");
 // Shërben një faqe statike: skedarët e saj + ata të përbashkët.
 function mountSite(app, name) {
   const dir = path.join(FRONTEND_DIR, name);
-  app.use(express.static(dir));
-  app.use(express.static(SHARED_DIR));
+  // Modelet, shkronjat dhe bibliotekat ndryshojnë rrallë: një ditë në memorien e shfletuesit
+  const setHeaders = (res, file) => { if (/\.(glb|woff2|jpg|png)$|[\\/]vendor[\\/]/.test(file)) res.set("Cache-Control", "public, max-age=86400"); };
+  app.use(compressedStatic([dir, SHARED_DIR]));
+  app.use(express.static(dir, { setHeaders }));
+  app.use(express.static(SHARED_DIR, { setHeaders }));
   app.get("/", (req, res) => res.sendFile(path.join(dir, "index.html")));
 }
 

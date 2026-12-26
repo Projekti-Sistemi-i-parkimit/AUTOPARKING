@@ -481,11 +481,11 @@ const Admin = (window.Admin = {
         : `<span class="badge occupied">E papaguar</span>`;
       c.innerHTML = `
         <div class="page-head"><div><h1>Rezervimet dhe faturat</h1>
-          <p>${r.data.length} rezervime në fuqi. Çdo rezervim ka faturë që paguhet online me QR — pa pagesë rampa nuk hapet.</p></div></div>
+          <p>${r.data.length} rezervime në fuqi. Fatura e rezervimit paguhet në fund, para daljes.</p></div></div>
         <div class="grid-3">
           <div class="card stat-card c-free"><span class="s-label">Të arkëtuara</span><span class="s-value">${UI.money(t.paid_cents)}</span><span class="s-sub">${t.paid_count} fatura të paguara</span><span class="s-icon">✓</span></div>
           <div class="card stat-card c-occ"><span class="s-label">Të papaguara</span><span class="s-value">${UI.money(t.due_cents)}</span><span class="s-sub">${t.due_count} fatura në pritje</span><span class="s-icon">🕒</span></div>
-          <div class="card stat-card"><span class="s-label">Tarifa</span><span class="s-value">${UI.money(UI.tariff.rate_cents)}<small> / orë</small></span><span class="s-sub">${UI.money(UI.tariff.open_cents)} fikse pa orar daljeje</span><span class="s-icon">€</span></div>
+          <div class="card stat-card"><span class="s-label">Tarifa</span><span class="s-value">${UI.money(UI.tariff.rate_cents)}<small> / orë</small></span><span class="s-sub">sipas kohës reale</span><span class="s-icon">€</span></div>
         </div>
         <div class="card mt">
           <div class="card-bar"><h2>Rezervimet në fuqi<small>në pritje ose me veturën brenda</small></h2></div>
@@ -496,7 +496,7 @@ const Admin = (window.Admin = {
               <td class="mono">${UI.esc(x.phone || "—")}</td><td class="mono">${UI.esc(x.plate)}</td>
               <td class="muted small">${UI.fmtDt(x.starts_at)}</td><td><b>${x.until ? UI.fmtDt(x.until) : "pa orar"}</b></td>
               <td>${x.status === "active" ? `<span class="badge active">Në parking</span>` : UI.badge("reserved")}</td>
-              <td><b>${UI.money(x.amount_cents)}</b> <span class="mono small muted">${UI.esc(x.invoice_no || "")}</span></td>
+              <td><b>${UI.owed(x)}</b> <span class="mono small muted">${UI.esc(x.invoice_no || "")}</span></td>
               <td>${payCell(x)}</td>
               <td>${x.amount_cents > 0 && !x.paid ? `<button class="btn btn-sm" data-cash="${x.id}" data-label="${UI.esc(x.key)} · ${UI.money(x.amount_cents)}">Pagoi kesh</button>` : ""}</td></tr>`).join("") ||
               `<tr><td colspan="10" class="tbl-empty">S'ka rezervime në fuqi.</td></tr>`}</tbody>
@@ -510,8 +510,8 @@ const Admin = (window.Admin = {
             <tbody>${inv.data.map((x) => `
               <tr><td class="mono">${UI.esc(x.invoice_no || "—")}</td><td class="mono"><b>${UI.esc(x.key)}</b></td>
               <td class="mono">${UI.esc(x.plate)}</td><td class="muted small">${UI.fmtDt(x.created_at)}</td>
-              <td><b>${UI.money(x.amount_cents)}</b></td>
-              <td>${x.paid ? payCell(x) : ["reserved", "active"].includes(x.status) ? payCell(x) : `<span class="badge unknown">${x.status === "completed" ? "Pa pagesë" : "E anuluar"}</span>`}</td>
+              <td><b>${UI.owed(x)}</b></td>
+              <td>${x.paid ? payCell(x) : ["reserved", "active"].includes(x.status) ? payCell(x) : `<span class="badge unknown">${x.status === "completed" || (x.status === "expired" && x.billed_from != null) ? "Pa pagesë" : "E anuluar"}</span>`}</td>
               <td class="muted small">${x.paid_at ? UI.fmtDt(x.paid_at) : "—"}</td></tr>`).join("") ||
               `<tr><td colspan="7" class="tbl-empty">Ende s'ka fatura.</td></tr>`}</tbody>
           </table></div>
@@ -580,7 +580,7 @@ const Admin = (window.Admin = {
         <div class="card card-pad mt">
           <h3>3 · Parking 2 · 3 · 4 — QR vetëm për faturën dhe pagesën</h3>
           <p class="muted small">Këto parkingje nuk kanë QR te vendet. Kur shoferi rezervon, merr QR-në e <b>faturës</b>: e hap me telefon, e sheh shumën dhe e paguan online.
-            Pa pagesë rampa nuk hapet. Faturat dhe pagesat i sheh te <a href="#/reservations">Rezervimet dhe faturat</a>.</p>
+            Shoferi paguan në fund, para daljes. Faturat dhe pagesat i sheh te <a href="#/reservations">Rezervimet dhe faturat</a>.</p>
         </div>`;
 
       UI.$("qrPrint").onclick = () => window.print();

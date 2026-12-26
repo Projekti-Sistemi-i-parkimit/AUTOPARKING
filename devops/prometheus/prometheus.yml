@@ -24,7 +24,7 @@ scrape_configs:
     scheme: https
     static_configs:
       - targets:
-          - "autoparkoje.onrender.com"
+          - "autoparking.onrender.com"
 
   # Monitorimi i vetë Prometheus
   - job_name: "prometheus"

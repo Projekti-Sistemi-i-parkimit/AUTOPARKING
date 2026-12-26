@@ -314,13 +314,13 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simul
     const rows = db
       .prepare(
         `SELECT r.id, s.spot_key AS key, r.visitor_name AS name, r.phone, r.plate,
-                r.starts_at, r.until, r.status, r.checked_in_at,
-                r.invoice_no, r.amount_cents, r.paid_at, r.pay_method
+                r.starts_at, r.until, r.status, r.checked_in_at, r.checked_out_at, s.sector, s.has_sensor,
+                r.invoice_no, r.amount_cents, r.paid_at, r.pay_method, r.billed_from
          FROM reservations r JOIN spots s ON s.id = r.spot_id
          WHERE r.status IN ('reserved','active') ORDER BY r.starts_at LIMIT 1000`
       )
       .all();
-    res.json({ data: rows.map((r) => ({ ...r, paid: parking.isPaid(r) })) });
+    res.json({ data: rows.map((r) => ({ ...r, ...parking.billed(r) })) });
   });
 
   // GET /api/admin/invoices — faturat e rezervimeve (100 të fundit) + totalet
@@ -329,7 +329,8 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simul
     const rows = db
       .prepare(
         `SELECT r.id, r.invoice_no, s.spot_key AS key, r.visitor_name AS name, r.plate, r.status,
-                r.created_at, r.starts_at, r.until, r.amount_cents, r.paid_at, r.pay_method
+                r.created_at, r.starts_at, r.until, r.amount_cents, r.paid_at, r.pay_method,
+                r.billed_from, r.checked_in_at, r.checked_out_at, s.sector, s.has_sensor
          FROM reservations r JOIN spots s ON s.id = r.spot_id
          WHERE r.amount_cents > 0 ORDER BY r.id DESC LIMIT 100`
       )
@@ -337,14 +338,21 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simul
     const totals = db
       .prepare(
         `SELECT COALESCE(SUM(CASE WHEN paid_at IS NOT NULL THEN amount_cents END), 0) AS paid_cents,
-                COUNT(CASE WHEN paid_at IS NOT NULL THEN 1 END) AS paid_count,
-                COALESCE(SUM(CASE WHEN paid_at IS NULL AND status IN ('reserved','active') THEN amount_cents END), 0) AS due_cents,
-                COUNT(CASE WHEN paid_at IS NULL AND status IN ('reserved','active') THEN 1 END) AS due_count
+                COUNT(CASE WHEN paid_at IS NOT NULL THEN 1 END) AS paid_count
          FROM reservations WHERE amount_cents > 0`
       )
       .get();
+    // Të papaguarat rriten me kohën, prandaj numërohen me shumën e çastit
+    const due = db
+      .prepare(
+        `SELECT r.*, s.sector, s.has_sensor FROM reservations r JOIN spots s ON s.id = r.spot_id
+         WHERE r.amount_cents > 0 AND (r.status = 'active' OR (r.paid_at IS NULL AND (r.status IN ('reserved','completed') OR (r.status = 'expired' AND r.billed_from IS NOT NULL))))`
+      )
+      .all().map(parking.billed).filter((b) => !b.paid);
+    totals.due_cents = due.reduce((n, b) => n + b.amount_cents, 0);
+    totals.due_count = due.length;
     res.json({
-      data: rows.map((r) => ({ ...r, paid: r.paid_at != null })),
+      data: rows.map((r) => ({ ...r, ...parking.billed(r) })),
       totals: { ...totals, currency: parking.tariff().currency },
     });
   });

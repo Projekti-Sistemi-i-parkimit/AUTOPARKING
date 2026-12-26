@@ -10,8 +10,10 @@
 <link rel="stylesheet" href="css/styles.css" />
 <link rel="stylesheet" href="css/parksmart.css" />
 <link rel="stylesheet" href="css/admin.css" />
+<link rel="stylesheet" href="css/final.css" />
 </head>
 <body class="admin-app">
+
 
 <!-- Hyrja: e vetmja gjë që shihet pa u kyçur -->
 <section class="login-screen" id="loginScreen" hidden></section>
@@ -27,6 +29,7 @@
     <nav class="side-menu" id="navLinks" aria-label="Menyja e adminit"></nav>
 
     <div class="side-foot">
+      <div class="theme-switch lang-switch in-menu" role="group" aria-label="Gjuha / Language" translate="no"><button type="button" class="theme-btn" data-lang="sq" title="Shqip" lang="sq">SQ</button><button type="button" class="theme-btn" data-lang="en" title="English" lang="en">EN</button></div>
       <div class="admin-user" id="adminUser"></div>
       <button type="button" class="btn btn-sm" id="adminLogout">Çkyçu</button>
       <p class="side-note">
@@ -49,6 +52,7 @@
           <span class="live-dot"></span><span id="liveText">Duke u lidhur…</span>
         </span>
         <span class="demo-chip" id="demoChip" hidden title="Të dhënat e sensorëve janë të simuluara">⚠ DEMO</span>
+        <div class="theme-switch lang-switch" role="group" aria-label="Gjuha / Language" translate="no"><button type="button" class="theme-btn" data-lang="sq" title="Shqip" lang="sq">SQ</button><button type="button" class="theme-btn" data-lang="en" title="English" lang="en">EN</button></div>
         <div class="theme-switch" role="group" aria-label="Tema">
           <button id="themeDark" class="theme-btn" title="Tema e errët">🌙</button>
           <button id="themeGlass" class="theme-btn" title="Tema e çelët">☀</button>
@@ -69,6 +73,8 @@
 <script src="vendor/qrcode.min.js"></script>
 <script src="js/api.js"></script>
 <script src="js/api-admin.js"></script>
+<script src="js/i18n-en.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/lots.js"></script>
 <script src="js/core.js"></script>
 <script src="js/serial.js"></script>

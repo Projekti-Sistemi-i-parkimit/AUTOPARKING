@@ -12,6 +12,7 @@ const TEST_CONFIG = {
   occThresholdCm: 3,
   maxRangeCm: 10,
   sessionTtlHours: 1,
+  writesPerMinute: 100_000, // testet dërgojnë qindra kërkesa nga e njëjta adresë
 };
 
 const ADMIN = { username: "admin-test", password: "fjalekalim-i-forte" };
@@ -55,6 +56,13 @@ async function startTestServer(configOverrides = {}) {
     return { status: res.status, json };
   }
 
+  // Gjendja siç e sheh stafi (me emra dhe targa); publiku i merr të maskuara
+  let staff = null;
+  async function staffState() {
+    staff = staff || (await adminLogin());
+    return api("GET", "/api/state", { token: staff });
+  }
+
   async function adminLogin() {
     const r = await api("POST", "/api/admin/login", { body: ADMIN });
     return r.json.token;
@@ -78,7 +86,7 @@ async function startTestServer(configOverrides = {}) {
     db.close();
   }
 
-  return { api, base, db, app, adminLogin, visitorLogin, phoneFor, bridgeKey: bridge.key, close };
+  return { api, staffState, base, db, app, adminLogin, visitorLogin, phoneFor, bridgeKey: bridge.key, close };
 }
 
 module.exports = { startTestServer, ADMIN };

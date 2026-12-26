@@ -1,0 +1,89 @@
+/* ============================================================
+   Vetëm pamja 3D: kontrollet, kartela e vendit dhe ekrani i plotë
+   (elementet i krijon public/js/stage3d.js). S'prek asnjë pjesë tjetër.
+   ============================================================ */
+.v3x-views, .v3x-side, .v3x-card, .v3x-tip { position: absolute; z-index: 3; color: #eaf2ff; font-family: inherit; }
+.v3x-views, .v3x-side > button, .v3x-zoom {
+  background: rgba(8,16,32,.78); border: 1px solid rgba(140,185,255,.2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.v3x-views button, .v3x-zoom button { border: 0; background: none; }
+.v3x-views button, .v3x-side button { color: inherit; cursor: pointer; font: inherit; display: grid; place-items: center; }
+.v3x-views svg, .v3x-side svg, .v3x-card svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.v3x-views { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 14px; }
+.v3x-views button { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: .77rem; font-weight: 600; white-space: nowrap; color: #b9c9e2; }
+.v3x-views button:hover { color: #fff; background: rgba(255,255,255,.08); }
+.v3x-views button.on { background: #5bbaff; color: #04182c; }
+
+.v3x-side { right: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.v3x-side button { width: 40px; height: 40px; }
+.v3x-side > button, .v3x-zoom { border-radius: 12px; }
+.v3x-side button:hover { color: #7fd0ff; }
+.v3x-zoom { display: flex; flex-direction: column; }
+.v3x-zoom button + button { border-top: 1px solid rgba(140,185,255,.16); }
+.v3x-views button:focus-visible, .v3x-side button:focus-visible, .v3x-card button:focus-visible { outline: 2px solid #7fd0ff; outline-offset: 2px; }
+
+.v3x-tip { left: 0; top: 0; pointer-events: none; display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 9px; font-size: .76rem; background: rgba(8,16,32,.92); white-space: nowrap; }
+.v3x-tip span { color: #b9c9e2; }
+.v3x-tip i { width: 9px; height: 9px; border-radius: 50%; }
+
+.v3x-card, .v3x-tip i { --c: #7d8aa0; }
+.v3x-card.free, .v3x-tip i.free { --c: #20dc9a; } .v3x-card.occupied, .v3x-tip i.occupied { --c: #ff5368; }
+.v3x-card.reserved, .v3x-tip i.reserved { --c: #ffbd4a; } .v3x-card.mine, .v3x-tip i.mine { --c: #2bb8ff; }
+.v3x-tip i { background: var(--c); }
+.v3x-card { left: 0; top: 0; width: 262px; padding: 13px 14px 14px; border-radius: 16px; background: rgba(8,16,32,.93); border: 1px solid rgba(140,185,255,.22); box-shadow: 0 14px 40px rgba(2,8,20,.5); font-size: .8rem; }
+.v3x-card:after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: rgb(8,16,32); border: solid rgba(140,185,255,.22); border-width: 0 1px 1px 0; }
+.v3x-card.beside:after { display: none; }
+.v3x-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; padding-right: 28px; }
+.v3x-top b { font-size: 1.22rem; font-weight: 800; }
+.v3x-top em { font-style: normal; font-weight: 700; font-size: .74rem; padding: 3px 9px; border-radius: 99px; color: #04121f; background: var(--c); }
+.v3x-card p { margin: 2px 0 0; color: #b9c9e2; }
+.v3x-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+.v3x-acts button { flex: 1 1 auto; min-height: 36px; padding: 0 11px; border-radius: 10px; border: 1px solid rgba(140,185,255,.26); background: rgba(255,255,255,.06); color: #eaf2ff; font: inherit; font-weight: 600; font-size: .77rem; cursor: pointer; }
+.v3x-acts button:hover { background: rgba(255,255,255,.14); }
+.v3x-acts button.go { background: #5bbaff; border-color: #5bbaff; color: #04182c; }
+.v3x-acts .v3x-ic { flex: 0 0 38px; padding: 0; display: grid; place-items: center; }
+.v3x-card .v3x-x { position: absolute; right: 7px; top: 7px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; color: #9db1cf; cursor: pointer; border-radius: 9px; }
+.v3x-card .v3x-x:hover { color: #fff; }
+.v3x-views[hidden], .v3x-side[hidden], .v3x-card[hidden], .v3x-tip[hidden] { display: none; }
+
+/* gjatë vozitjes mbeten vetëm drita dhe ekrani i plotë */
+.viewer-stage.driving .v3x-views, .viewer-stage.driving .v3x-zoom { display: none; }
+.viewer-stage.driving .v3x-side { right: auto; left: 12px; }
+.viewer-stage.can-pick .v3d-canvas { cursor: pointer; }
+.viewer-stage .v3d-canvas { cursor: grab; } .viewer-stage .v3d-canvas:active { cursor: grabbing; }
+
+/* ---------- Ekrani i plotë (nën dritaret e rezervimit: z-index 60) ---------- */
+.viewer.v3d-full { position: fixed; inset: 0; z-index: 55; border-radius: 0; border: 0; margin: 0; background: var(--card); }
+.viewer.v3d-full .viewer-stage, .board.map .viewer.v3d-full .viewer-stage { flex: 1 1 auto; height: auto; min-height: 0; }
+.viewer.v3d-full .viewer-bar { padding-top: max(12px, env(safe-area-inset-top)); }
+.viewer.v3d-full .viewer-legend { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.v3d-lock, .v3d-lock body { overflow: hidden; }
+.v3d-lock .main, .v3d-lock .view, .v3d-lock .board { z-index: 55; }
+
+/* ---------- Telefon ---------- */
+@media (max-width: 860px) {
+  .viewer-stage:not(.is2d), .board.map .viewer-stage:not(.is2d) { height: clamp(400px, 66vh, 640px); height: clamp(400px, 66svh, 640px); }
+}
+@media (max-width: 640px) {
+  .v3x-views { left: 8px; right: 8px; bottom: 8px; transform: none; justify-content: space-between; }
+  .v3x-views button { flex: 1 1 0; flex-direction: column; gap: 2px; height: 48px; padding: 0 2px; font-size: .64rem; justify-content: center; }
+  .v3x-side { right: 8px; top: 8px; } .v3x-side button { width: 44px; height: 44px; }
+  .v3x-zoom { display: none; }                         /* zmadhohet me dy gishta */
+  .v3x-card { left: 8px; right: 8px; top: auto; bottom: 66px; width: auto; padding: 11px 13px 12px; }
+  .v3x-card:after { display: none; }
+  .v3x-card p { display: inline; } .v3x-card p + p:before { content: " · "; }
+  .v3x-acts { flex-wrap: nowrap; } .v3x-acts button { min-height: 44px; } .v3x-acts .v3x-ic { flex-basis: 46px; }
+  .v3x-card .v3x-x { width: 44px; height: 44px; right: 2px; top: 2px; }
+  .viewer-stage.driving .v3x-side { left: auto; right: 8px; top: auto; bottom: 88px; }
+  .v3d-hud.touch { max-width: none; right: 8px; }
+}
+@media (max-height: 460px) and (orientation: landscape) {      /* telefoni i kthyer anash */
+  .viewer.v3d-full .viewer-legend { display: none; }
+  .viewer.v3d-full .viewer-bar { padding-block: 6px; }
+}
+
+/* Zgjedhja e veturës te «Vozit» */
+.v3d-car { display: flex; align-items: center; gap: 8px; color: #b9c9e2; font-weight: 600; }
+.v3d-hud .v3d-car select { color-scheme: dark; background: #13233d; color: #eaf2ff; border: 1px solid rgba(110,170,255,.3); border-radius: 9px; padding: 7px 8px; font: inherit; font-weight: 600; width: auto; }
+@media (max-width: 860px) { .v3d-hud button, .v3d-hud .v3d-car select { min-height: 40px; font-size: 16px; } .v3d-hud button { font-size: .8rem; } }

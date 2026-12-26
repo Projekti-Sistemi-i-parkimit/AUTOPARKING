@@ -21,7 +21,7 @@ function seeded(seed = 7) {
 }
 
 let t, sim, token;
-const state = async () => (await t.api("GET", "/api/state")).json;
+const state = async () => (await t.staffState()).json;
 const online = (st) => Object.entries(st.spots).filter(([k]) => !k.startsWith("A-"));
 const simSessions = (st) => st.sessions.filter((s) => !s.end && s.name === SIM_NAME);
 

@@ -30,7 +30,9 @@ test("mysafiri rezervon vetëm me targë dhe e anulon me token-in e rezervimit",
 
   // DELETE kërkon llogari; mysafiri anulon me token
   assert.equal((await t.api("DELETE", "/api/reserve/C-P1")).status, 401);
-  const c = await t.api("POST", `/api/reservation/${r.json.token}/cancel`);
+  const unpaid = await t.api("POST", `/api/reservation/${r.json.token}/cancel`);
+  assert.deepEqual([unpaid.status, unpaid.json.code], [402, "cancel_unpaid"], "koha ka filluar → së pari pagesa");
+  const c = await t.api("POST", `/api/reservation/${r.json.token}/cancel`, { body: { method: "card" } });
   assert.equal(c.status, 200);
   assert.equal(c.json.status, "cancelled");
   assert.equal((await t.api("POST", `/api/reservation/${r.json.token}/cancel`)).status, 200, "idempotent");
@@ -78,7 +80,7 @@ test("llogaria i trashëgon rezervimet e bëra si mysafir me të njëjtën targ�
   const token = await t.visitorLogin("Mira", "05-400-DD");
   const mine = await t.api("GET", "/api/my/reservations", { token });
   assert.ok(mine.json.data.some((x) => x.key === "C-P12"));
-  assert.equal((await t.api("DELETE", "/api/reserve/C-P12", { token })).status, 200);
+  assert.equal((await t.api("DELETE", "/api/reserve/C-P12", { token, body: { method: "card" } })).status, 200);
 });
 
 test("Parking 1 (maketa): rezervuesi verifikohet me QR-kodin e vendit — sensori vetëm s'mjafton", async () => {

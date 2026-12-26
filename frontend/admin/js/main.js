@@ -21,8 +21,9 @@ const Live = (window.Live = {
   connect() {
     if (this.es) return;
     this.es = new EventSource("/api/realtime"); // rilidhje automatike nga shfletuesi
-    this.es.onopen = () => this.setStatus(true);
-    this.es.onerror = () => this.setStatus(false);
+    let lost = false;
+    this.es.onopen = () => { this.setStatus(true); if (lost) this.push(); lost = false; };
+    this.es.onerror = () => { lost = true; this.setStatus(false); };
     const on = (name, fn) => this.es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { /* bosh */ } fn(d || {}); });
 
     on("spot_update", (d) => {
@@ -203,6 +204,7 @@ Shell.init();
   UI.serverPublicUrl = pub;
   if (pub) UI.$("publicLink").href = pub + "/";
   else UI.$("publicLink").hidden = true;
+  if (cfg?.pricing) UI.pricing = cfg.pricing;
   if (cfg?.tariff && Number.isFinite(cfg.tariff.rate_cents)) UI.tariff = cfg.tariff;
   // Paneli i lidhur me një server tjetër (cloud): trego qartë me cilin
   if (site?.mode === "gateway" && pub) {

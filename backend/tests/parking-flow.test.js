@@ -116,17 +116,11 @@ test("Parkova këtu (vend online): skanimi e zë vendin dhe shfaqet te parkimi i
 test("vendi i rezervuar nga dikush tjetër s'mund të zihet me skanim", async () => {
   const owner = (await login({ phone: "044500500", plate: "05-555-FF" })).json.token;
   const intruder = (await login({ phone: "044500501", plate: "05-666-GG" })).json.token;
-  const reserved = await t.api("POST", "/api/reserve", { token: owner, body: { key: "C-P20", open_ended: true } });
+  await t.api("POST", "/api/reserve", { token: owner, body: { key: "C-P20", open_ended: true } });
 
   assert.equal((await t.api("POST", "/api/qr/scan", { token: intruder, body: { code: "C-P20" } })).status, 409);
 
-  // rezervuesi vetë, por pa paguar faturën → rampa s'hapet (402)
-  const unpaid = await t.api("POST", "/api/qr/scan", { token: owner, body: { code: "C-P20" } });
-  assert.equal(unpaid.status, 402);
-  assert.equal((await t.api("GET", "/api/spots/C-P20")).json.status, "free");
-  assert.equal((await t.api("POST", `/api/reservation/${reserved.json.token}/pay`)).status, 200);
-
-  // pas pagesës rezervuesi e zë me skanim → rezervimi bëhet aktiv
+  // rezervuesi vetë e zë pa paguar (paguhet në dalje) → rezervimi bëhet aktiv
   const mine = await t.api("POST", "/api/qr/scan", { token: owner, body: { code: "C-P20" } });
   assert.equal(mine.status, 201);
   const res = await t.api("GET", "/api/my/reservations", { token: owner });
