@@ -45,4 +45,25 @@ function paginated(data, { page, limit }, total) {
   return { data, page, limit, total, total_pages: Math.ceil(total / limit) };
 }
 
-module.exports = { requireString, optionalNumber, requireEnum, optionalEnum, pagination, paginated };
+// Numri i telefonit: pranohen hapësira, viza dhe kllapa; ruhet i normalizuar
+// si shifra me "+" opsional në fillim (p.sh. "+383 44 123-456" → "+38344123456").
+function requirePhone(value, field = "phone") {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new HttpError(400, `Fusha "${field}" është e detyrueshme`);
+  }
+  const v = value.trim().replace(/[\s\-().\/]/g, "");
+  if (!/^\+?\d{6,15}$/.test(v)) {
+    throw new HttpError(400, "Numri i telefonit s'është i vlefshëm (6–15 shifra, p.sh. 044 123 456)");
+  }
+  return v;
+}
+
+// Targa: e normalizuar me shkronja të mëdha, pa hapësira anash.
+function requirePlate(value, field = "plate") {
+  return requireString(value, field, { max: 15 }).toUpperCase();
+}
+
+module.exports = {
+  requireString, optionalNumber, requireEnum, optionalEnum, pagination, paginated,
+  requirePhone, requirePlate,
+};

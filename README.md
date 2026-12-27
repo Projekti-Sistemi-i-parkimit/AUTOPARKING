@@ -1,267 +1,329 @@
 <div align="center">
 
-# 🅿️ Sistem Inteligjent për Monitorimin dhe Menaxhimin e Parkimit në Qendra Tregtare
+# AutoParking · ParkSmart 3D
 
-**Prototip IoT + Web për zbulimin e vendeve të lira, orientimin e shoferëve dhe gjetjen e veturës së parkuar.**
+**Sistem inteligjent parkimi: sensorë realë, hartë 3D live, rezervime, fatura dhe monitorim.**
 
-![Arduino](https://img.shields.io/badge/Arduino-Uno%20R3-00979D?logo=arduino&logoColor=white)
-![C++](https://img.shields.io/badge/C%2FC%2B%2B-firmware-00599C?logo=cplusplus&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-backend-339933?logo=nodedotjs&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-database-003B57?logo=sqlite&logoColor=white)
-![HTML5](https://img.shields.io/badge/Frontend-HTML%2FCSS%2FJS-E34F26?logo=html5&logoColor=white)
-![Status](https://img.shields.io/badge/statusi-në%20zhvillim-yellow)
-![License](https://img.shields.io/badge/licenca-MIT-blue)
+[![CI](https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING/actions/workflows/ci.yml/badge.svg)](https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING/actions/workflows/ci.yml)
+![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=nodedotjs&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Arduino](https://img.shields.io/badge/Arduino-Uno-00979D?logo=arduino&logoColor=white)
 
-*Modulet STC dhe SEW • Viti akademik 2026–2027 • Mentore: Prof. Ass. Dr. Aferdita Ibrahimi*
+**[Faqja online](https://autoparking.onrender.com)** · **[Ekrani për TV](https://autoparking.onrender.com/#/display)** · [English](#english)
+
+_Modulet STC dhe SEW · 2026–2027 · Mentore: Prof. Ass. Dr. Aferdita Ibrahimi_
 
 </div>
 
-<!-- Shto këtu një screenshot ose GIF të dashboard-it dhe një foto të modelit fizik -->
-<!-- ![Demo](docs/images/demo.gif) -->
+![Ballina](docs/images/ballina.jpg)
 
----
+| Harta 3D | Paneli i adminit | Telefoni |
+| --- | --- | --- |
+| ![Harta 3D](docs/images/harta-3d.jpg) | ![Admini](docs/images/admin.jpg) | <img src="docs/images/telefon.jpg" alt="Telefoni" width="200"> |
 
-## 📑 Përmbajtja
+## Përmbajtja
 
-- [Përmbledhje](#-përmbledhje)
-- [Funksionalitetet](#-funksionalitetet)
-- [Arkitektura](#-arkitektura)
-- [Pajisjet](#-pajisjet-hardware)
-- [Skema e pinave](#-skema-e-pinave)
-- [Logjika e zbulimit](#-logjika-e-zbulimit-të-zënies)
-- [Struktura e repo-s](#-struktura-e-repo-s)
-- [Instalimi dhe nisja](#-instalimi-dhe-nisja)
-- [QR Code](#-qr-code--gjeje-veturën-time)
-- [Testimi](#-testimi)
-- [Plani i realizimit](#-plani-i-realizimit)
-- [Ekipi](#-ekipi)
-- [Kufizimet dhe zhvillimet e ardhshme](#-kufizimet-dhe-zhvillimet-e-ardhshme)
-- [Licenca](#-licenca)
+1. [Çfarë bën](#çfarë-bën)
+2. [Arkitektura](#arkitektura)
+3. [Çfarë duhet](#çfarë-duhet)
+4. [Nisja me npm](#nisja-me-npm)
+5. [Portet](#portet)
+6. [Fjalëkalimet](#fjalëkalimet)
+7. [Nisja me Docker](#nisja-me-docker)
+8. [Monitorimi](#monitorimi)
+9. [Paneli i adminit për serverin online](#paneli-i-adminit-për-serverin-online)
+10. [Render](#render)
+11. [Testet](#testet)
+12. [Zgjidhja e problemeve](#zgjidhja-e-problemeve)
+13. [Ekipi](#ekipi)
 
----
+## Çfarë bën
 
-## 📖 Përmbledhje
+| Parkingu | Lloji | Vende |
+| --- | --- | :---: |
+| **Parking 1** | Maketa fizike me Arduino, 8 sensorë, LCD dhe 2 barriera | 6 |
+| **Parking 2** | Garazh i mbyllur (virtual) | 120 |
+| **Parking 3** | Parking i jashtëm (virtual) | 72 |
+| **Parking 4** | Ndërtesë me 4 kate (virtuale) | 192 |
 
-Ky projekt realizon një **prototip për monitorimin e vendeve të parkimit** në një qendër tregtare. Një model fizik me **8 vende parkimi (P1–P8)** përdor sensorë ultrasonikë **HC-SR04**, të lexuar nga një **Arduino Uno**. Matjet dërgohen përmes **USB Serial** te kompjuteri dhe shfaqen në një **web aplikacion** në kohë reale: vendet e lira me **të gjelbër**, vendet e zëna me **të kuqe**.
+**Shoferi:** hartë live 3D/2D, vendi më i afërt, rezervim me targë, «Gjej veturën», historiku dhe fatura PDF, njoftim para mbarimit, «+1 orë», lista e pritjes, parashikimi i zënies. Shqip dhe anglisht.
 
-Projekti kombinon **elektronikën, programimin e mikrokontrollerëve, komunikimin serial, databazat dhe zhvillimin web** në një sistem të vetëm të integruar.
+**Admini:** gjendja e parkingjeve, rezervimet dhe faturat, sensorët, barrierat, QR-kodet, simulimi i trafikut, audit log.
 
-## ✨ Funksionalitetet
+**Ekrani i hyrjes** (`#/display`): vendet e lira live për TV ose projektor, pa kyçje dhe pa të dhëna personale.
 
-**Hardware**
-- 8 vende parkimi me nga një sensor HC-SR04 secili
-- Sinjalizim me LED për çdo vend (gjelbër = i lirë, kuq = i zënë)
-- Model fizik me vija ndarëse, hyrje, rrugë qarkullimi dhe miniatura veturash
+> Pagesat dhe trafiku te Parking 2–4 janë **simulim**. Asnjë kartelë nuk preket.
 
-**Web aplikacioni**
-- 🗺️ Hartë vizuale e parkingut me gjendje live
-- 🧭 Ndarje dhe filtrim sipas sektorëve
-- 📊 Statistika: total, vende të lira, të zëna, probleme sensorësh
-- 📱 QR Code për secilin vend dhe funksioni **“Gjeje veturën time”**
-- 🔐 Kyçje e përdoruesve dhe ruajtja e kohës së qëndrimit
-- 🕒 Rezervime vendesh me orën e daljes
-- 🛠️ Panel administrativ për parametra, sektorë dhe gjendje
-- ⚠️ Njoftim për humbje lidhjeje ose gabime sensorësh
-- 💾 Databazë për vendet, matjet dhe historikun
-
-## 🏗️ Arkitektura
+## Arkitektura
 
 ```mermaid
 flowchart LR
-    S[8 × HC-SR04] --> A[Arduino Uno<br/>C/C++]
-    A -- USB Serial 9600 baud --> B[Kompjuteri]
-    B --> M[Programi ndërmjetës<br/>Web Serial / Node.js]
-    M --> API[Backend / API<br/>Node.js]
+    S[8 sensorë HC-SR04] --> A[Arduino Uno]
+    A <-- USB --> P[Paneli i adminit<br/>Web Serial]
+    P <--> API[Backend<br/>Node.js + Express]
     API --> DB[(SQLite)]
-    API --> W[Web aplikacioni]
-    A --> L[LED-të]
+    API -- SSE live --> W[Faqja dhe ekrani për TV]
+    API -- /metrics --> PR[Prometheus]
+    PR --> G[Grafana]
 ```
 
-| Shtresa | Përgjegjësia | Teknologjia |
-|---|---|---|
-| Sensorët | Matja e distancës për çdo vend | 8 × HC-SR04 |
-| Mikrokontrolleri | Leximi dhe përgatitja e të dhënave | Arduino Uno, C/C++ |
-| Komunikimi | Dërgimi i të dhënave te kompjuteri | USB Serial, 9600 baud |
-| Ndërmjetësi | Leximi i portës seriale | Web Serial API / Node.js |
-| Backend/API | Pranimi dhe shpërndarja e gjendjeve | Node.js |
-| Databaza | Vendet, matjet, historiku, rezervimet | SQLite |
-| Frontend | Harta, sektorët, statistikat, QR, administrimi | HTML / CSS / JavaScript |
+| Dosja | Përmbajtja |
+| --- | --- |
+| `backend/` | API-ja, databaza dhe testet |
+| `frontend/public/` | Faqja e shoferëve dhe ekrani për TV |
+| `frontend/admin/` | Paneli i adminit |
+| `frontend/shared/` | Kodi i përbashkët, gjuhët dhe `lots.js` (numri i vendeve) |
+| `arduino/` | Firmware-i i maketës |
+| `devops/` | Prometheus dhe Grafana |
+| `docs/` | Dokumentet dhe raporti |
 
-> ℹ️ Arduino Uno **nuk ka Wi-Fi të integruar**, prandaj komunikimi me kompjuterin bëhet përmes USB-së.
+## Çfarë duhet
 
-## 🔌 Pajisjet (Hardware)
+| Mjeti | Kur duhet |
+| --- | --- |
+| [Git](https://git-scm.com) | Gjithmonë |
+| [Node.js 22+](https://nodejs.org) | Për nisjen me npm |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | Për Docker dhe monitorimin |
+| Chrome ose Edge | Për lidhjen me Arduino |
+| [Arduino IDE](https://www.arduino.cc/en/software) | Vetëm për ngarkimin e firmware-it |
 
-| Komponenti | Sasia | Shënime |
-|---|---|---|
-| Arduino Uno R3 | 1 | Mikrokontrolleri kryesor |
-| Sensor HC-SR04 | 8 | Një për çdo vend parkimi |
-| LED (gjelbër/kuq) | 8 | Sinjalizimi i gjendjes |
-| Rezistorë për LED | 8 | Një në seri me secilin LED |
-| Breadboard | 1 | Prototipim i lidhjeve |
-| Jumper wires (FF / MF / MM) | ~40 | 20 FF + 20 MF |
-| Kabllo USB | 1 | Komunikimi serial |
-| Servo motor | 1 | *Opsional* – barriera hyrëse |
-| LCD 16×2 | 1 | *Opsional* – numri i vendeve të lira |
-| Bazë fizike + miniatura veturash | – | Foam board / MDF, deri në 8 vetura |
-
-## 📍 Skema e pinave
-
-> 🔌 **Konfigurimi aktual (6 vende + sensor hyrjeje + servo barriera)** dokumentohet
-> i plotë — bashkë me analizën e ushqimit elektrik dhe protokollin serial JSON —
-> te [`docs/HARDWARE.md`](docs/HARDWARE.md). Firmware:
-> [`arduino/parkimi-7-sensore/`](arduino/parkimi-7-sensore/). Tabela më poshtë
-> është plani origjinal me 8 vende dhe ruhet për referencë.
-
-| Vendi | TRIG | ECHO |
-|:---:|:---:|:---:|
-| P1 | D2 | D3 |
-| P2 | D4 | D5 |
-| P3 | D6 | D7 |
-| P4 | D8 | D9 |
-| P5 | D10 | D11 |
-| P6 | D12 | D13 |
-| P7 | A0 | A1 |
-| P8 | A2 | A3 |
-
-- Të gjithë sensorët ndajnë **5V** dhe **GND**; secili ka **TRIG** dhe **ECHO** të veçantë.
-- Sensorët lexohen **një nga një** për të shmangur ndërhyrjet ultrasonike.
-- Nëse përdoret LCD me I²C, ai përdor zakonisht **A4/A5**.
-- ⚠️ Skema duhet verifikuar me lidhjet e fundit para montimit të të 8 sensorëve.
-
-## 📐 Logjika e zbulimit të zënies
-
-Parametrat fillestarë për testim:
-
-| Parametri | Vlera |
-|---|---|
-| Distanca maksimale | 10 cm |
-| Pragu i zënies | 3 cm |
-
-| Matja | Gjendja |
-|---|---|
-| ≤ 3 cm (e vlefshme) | 🔴 **E zënë** |
-| > 3 cm dhe ≤ 10 cm | 🟢 **E lirë** |
-| E pavlefshme / pa echo | 🟠 **Problem teknik** (nuk interpretohet si “e lirë”) |
-
-> HC-SR04 ka kufi minimal praktik rreth **2 cm**, prandaj pragu duhet kalibruar fizikisht në model.
-
-## 📂 Struktura e repo-s
-
-> Përshtate sipas strukturës reale të projektit.
-
-```text
-.
-├── arduino/            # Kodi C/C++ për Arduino Uno (sensorë + LED)
-├── backend/            # API (Node.js) + databaza SQLite
-├── frontend/           # Dashboard: hartë, sektorë, statistika, QR, admin
-├── docs/               # Raporti, skemat, fotografitë, rezultatet e testeve
-│   └── images/
-├── .gitignore
-├── LICENSE
-└── README.md
-```
-
-## 🚀 Instalimi dhe nisja
-
-### Kërkesat
-- [Arduino IDE](https://www.arduino.cc/en/software) (ose PlatformIO)
-- [Node.js](https://nodejs.org/) 18+
-- Shfletues i bazuar në Chromium (Chrome / Edge) për **Web Serial API**
-
-### 1. Klono repo-n
 ```bash
-git clone git@github.com:Projekti-Sistemi-i-parkimit/Projketi-Sistemi-i-parkimit.git>
-cd <Projketi-Sistemi-i-parkimit>
+git clone https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
+cd AUTOPARKING
 ```
 
-### 2. Ngarko kodin në Arduino
-1. Hap `arduino/` në Arduino IDE.
-2. Zgjidh **Board: Arduino Uno** dhe portën e duhur.
-3. Ngarko (Upload) kodin dhe hap Serial Monitor në **9600 baud** për kontroll.
+## Nisja me npm
 
-### 3. Nis backend-in
+**macOS / Linux**
+
 ```bash
+cp .env.example .env
 cd backend
 npm install
-cp .env.example .env      # vendos ADMIN_PASSWORD etj.
-npm run seed              # krijon adminin + çelësin API të urës (shfaqet vetëm një herë)
 npm start
 ```
 
-### 4. Hap dashboard-in
-- Hap `http://localhost:3000` — frontend-i (dosja `frontend/`) shërbehet nga backend-i.
-- Dokumentimi i API-së: `http://localhost:3000/api/docs`
-- Hyrja e administratorit: butoni **“Hyrja Admin”** lart djathtas.
-- Lidhja me Arduino: paneli admin → **“Lidhja Arduino”** → *Lidh USB* (Web Serial, kërkon Chrome/Edge/Brave) dhe vendos çelësin API të urës.
-- Dy tema: **White Glass** (default) dhe **Black Parking** — ndërrohen nga navigimi dhe ruhen në shfletues.
+**Windows:** dopio-klik mbi `start_app.bat`. Ose në PowerShell:
 
-> Për qasje nga pajisje të tjera (p.sh. telefona që skanojnë QR) aplikacioni duhet të jetë i hostuar online ose në të njëjtin rrjet lokal.
+```powershell
+Copy-Item .env.example .env
+cd backend
+npm install
+npm start
+```
 
-## 📱 QR Code / “Gjeje veturën time”
+Hap <http://localhost:3000\>. Databaza krijohet vetë te `backend/data/parking.db`. Ndalja: `Ctrl+C`.
 
-Çdo vend parkimi ka një **QR Code unik** që identifikon vendin (p.sh. `P3, Sektori A`).
+**Parkingjet janë bosh?** Hap panelin <http://localhost:3100\> → _Vendet e Parkimit_ → _Simulimi i trafikut_ → **Nis simulimin**.
 
-1. Përdoruesi skanon QR-in e vendit ku parkon.
-2. Sistemi ruan vendndodhjen dhe (opsionalisht) orën e daljes për rezervim.
-3. Më vonë, te **“Gjeje veturën time”**, përdoruesi sheh vendin e ruajtur në hartë.
+## Portet
 
-> QR Code **nuk detekton veturën automatikisht**; ai identifikon vendin që skanohet. Detektimi i zënies bëhet nga sensorët.
+| Porta | Shërbimi | Adresa | Si ndizet |
+| :---: | --- | --- | --- |
+| **3000** | Faqja e shoferëve | <http://localhost:3000\> | npm ose Docker |
+| **3000** | Ekrani për TV | <http://localhost:3000/\#/display\> | npm ose Docker |
+| **3100** | Paneli i adminit | <http://localhost:3100\> | npm ose Docker |
+| **3100** | Dokumentimi i API-së | <http://localhost:3100/api/docs\> | npm ose Docker |
+| **3001** | Grafana | <http://localhost:3001\> | Docker, `monitoring` |
+| **9090** | Prometheus | <http://localhost:9090\> | Docker, `monitoring` |
+| **3200** | Paneli për serverin online | <http://localhost:3200\> | `npm run admin` |
 
-## 🧪 Testimi
+Portat 3000 dhe 3100 ndryshohen me `PORT` dhe `ADMIN_PORT` te `.env`.
 
-| Testi | Rezultati i pritshëm |
-|---|---|
-| Vendi i lirë | Paraqitet i lirë, LED gjelbër |
-| Vendi i zënë | Paraqitet i zënë, LED kuq |
-| Pragu i distancës (rreth 3 cm) | Klasifikimi përputhet me konfigurimin |
-| Pa echo | Shfaqet paralajmërim teknik |
-| USB i shkëputur | Aplikacioni njofton humbjen e lidhjes |
-| QR Code | Vendi identifikohet dhe ruhet |
-| Ndërrimi i sektorit | Harta filtrohet sipas sektorit |
-| Statistikat | Numrat përditësohen saktë |
-| Databaza | Ndryshimi ruhet dhe lexohet saktë |
+## Fjalëkalimet
 
-Rezultatet dhe fotografitë e testeve ruhen në [`docs/`](docs/).
+Janë **katër të ndara**. Mos i ngatërro:
 
-## 🗓️ Plani i realizimit
+| Ku | Përdoruesi | Fjalëkalimi |
+| --- | --- | --- |
+| Paneli lokal me npm (3100) | e zgjedh vetë | E krijon në hapjen e parë të panelit |
+| Paneli lokal me Docker (3100) | `ADMIN_USERNAME` | `ADMIN_PASSWORD` te `.env` (i detyrueshëm) |
+| Paneli online (3200) | `ADMIN_USERNAME` | `ADMIN_PASSWORD` te Render → Environment |
+| Grafana (3001) | `GRAFANA_ADMIN_USER` | `GRAFANA_ADMIN_PASSWORD` te `.env` |
 
-- [ ] 1. Planifikimi (role, pajisje, skema e pinave, dizajni)
-- [ ] 2. Testimi i sensorëve (2 ekzistues, pastaj 8)
-- [ ] 3. Modeli fizik (bazë, vija, vende, sensorë, LED)
-- [ ] 4. Arduino dhe USB (kodi C/C++, format serial i qëndrueshëm)
-- [ ] 5. Frontend-i (hartë, sektorë, statistika, QR)
-- [ ] 6. Backend dhe databaza
-- [ ] 7. Testimi i përgjithshëm
-- [ ] 8. Raporti dhe prezantimi
+Fjalëkalimi i adminit duhet të ketë të paktën 8 karaktere. Vlerat si `admin` ose `changeme` refuzohen.
 
-## 👥 Ekipi
+### Gjenero dhe ruaj ADMIN_PASSWORD
 
-| Anëtari | Roli | Përgjegjësitë kryesore |
-|---|---|---|
-| **Erblin Baliqi** | Koordinator, Arduino C/C++, integrim fizik | Afatet, komunikimi me mentoren, kodi Arduino, lidhjet fizike |
-| **Isra Miftari** | Frontend/UX dhe QR Code | Harta P1–P8, sektorët, ndërfaqja responsive, QR, “Gjeje veturën time” |
-| **Erdi Latifi** | Databaza | Modelimi i të dhënave, tabelat, saktësia e të dhënave |
-| **Emir Daku** | Backend/API, DevOps | API, integrimi me Arduino, Git, mjedisi i zhvillimit, deploy |
-| **Blend Arifi** | Rrjetet, pjesa fizike, testimi | Montimi, diagnostikimi i komunikimit, dokumentimi i rrjedhës së të dhënave |
-| **Loresa Demiri** | Dokumentim dhe testim bazë | Raporti, lista e testeve, fotografitë, materialet e prezantimit |
+Ekzekutoji nga rrënja e projektit. Vlera e vjetër te `.env` zëvendësohet.
 
-**Mentore:** Prof. Ass. Dr. Aferdita Ibrahimi
+**macOS / Linux**
 
-## ⚠️ Kufizimet dhe zhvillimet e ardhshme
+```bash
+[ -f .env ] || cp .env.example .env
+PASS=$(openssl rand -hex 16)
+perl -pi -e "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$PASS/" .env
+grep '^ADMIN_PASSWORD=' .env
+```
 
-- Prototip me 8 vende; sensorët ultrasonikë janë të ndjeshëm ndaj këndit dhe sipërfaqes së objektit.
-- Lidhja me kompjuterin është me kabllo (USB); një version i ardhshëm mund të përdorë ESP32/Wi-Fi.
-- Zgjerim me historik të plotë dhe grafikë analitikë.
-- Integrim i barrierës hyrëse (servo) dhe LCD për vendet e lira.
+**Windows (PowerShell)**
 
-## 📄 Licenca
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$b = New-Object byte[] 16
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+$pass = -join ($b | ForEach-Object { $_.ToString('x2') })
+$f = Join-Path (Get-Location).Path '.env'
+$t = [IO.File]::ReadAllText($f) -replace '(?m)^ADMIN_PASSWORD=[^\r\n]*', "ADMIN_PASSWORD=$pass"
+[IO.File]::WriteAllText($f, $t)
+"ADMIN_PASSWORD=$pass"
+```
 
-Projekti shpërndahet nën licencën **MIT**. Shiko skedarin [`LICENSE`](LICENSE) për detaje.
+**Vetëm gjenero, pa e ruajtur** (njësoj në çdo sistem):
 
----
+```bash
+node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
+```
 
-<div align="center">
+Për Grafana-n bëj të njëjtën gjë te rreshti `GRAFANA_ADMIN_PASSWORD`, **para** nisjes së parë.
 
-Realizuar me  nga ekipi i moduleve STC dhe SEW • 2026–2027
+### E harrova fjalëkalimin
 
-</div>
+| Rasti | Zgjidhja |
+| --- | --- |
+| Paneli me npm | Ndale serverin, `cd backend`, `npm run admin:reset`, nise përsëri |
+| Paneli me Docker | Ndrysho `ADMIN_PASSWORD` te `.env`, pastaj `docker compose up -d` |
+| Paneli online | Ndrysho `ADMIN_PASSWORD` te Render → Environment |
+| Grafana | `docker exec -it parkimi-grafana grafana cli admin reset-admin-password FJALEKALIMI-I-RI` |
+
+> [!WARNING]
+> Repo-ja është publike. Mos bëj kurrë commit `.env`, fjalëkalime ose çelësa API.
+
+## Nisja me Docker
+
+Hap Docker Desktop, vendos [`ADMIN_PASSWORD`](#gjenero-dhe-ruaj-admin_password) dhe ndale `npm start`, sepse përdorin të njëjtat porta.
+
+```bash
+docker compose up -d --build
+```
+
+| Veprimi | Komanda |
+| --- | --- |
+| Gjendja | `docker compose ps` |
+| Logjet | `docker compose logs -f backend` |
+| Pas çdo `git pull` | `docker compose up -d --build` |
+| Ndalja (të dhënat ruhen) | `docker compose down` |
+
+> [!CAUTION]
+> `docker compose down -v` **e fshin databazën**.
+
+Docker dhe npm kanë databaza të ndara: llogaritë dhe historiku i njërës nuk duken te tjetra.
+
+## Monitorimi
+
+Prometheus lexon metrikat e **serverit online** (`autoparking.onrender.com/metrics`) çdo 15 sekonda, dhe Grafana i shfaq në 13 dashboard-e.
+
+**Vetëm monitorimi** (punon bashkë me `npm start`):
+
+```bash
+docker compose --profile monitoring up -d --no-deps prometheus grafana
+```
+
+**Faqja dhe monitorimi bashkë:**
+
+```bash
+docker compose --profile monitoring up -d --build
+```
+
+Edhe për monitorimin duhet `ADMIN_PASSWORD` te `.env`, sepse Docker e kontrollon gjithë konfigurimin.
+
+1. <http://localhost:9090/targets\>: `parkimi-render` duhet të jetë **UP**.
+2. <http://localhost:3001\> → **Dashboards** → _Të gjitha parkingjet - Live_.
+
+Ndalja: `docker compose --profile monitoring stop prometheus grafana`
+
+Për të monitoruar faqen lokale në Docker, te `devops/prometheus/prometheus.yml` vendos `scheme: http` dhe `backend:3000`. Detajet: [`devops/README.md`](devops/README.md).
+
+## Paneli i adminit për serverin online
+
+Render ka vetëm një portë publike, prandaj paneli hapet nga kompjuteri yt dhe lidhet me serverin online.
+
+**macOS / Linux**
+
+```bash
+cd backend
+ADMIN_PORT=3200 API_URL=https://autoparking.onrender.com npm run admin
+```
+
+**Windows:** dopio-klik mbi `start_admin_online.bat`.
+
+Hap <http://localhost:3200\>. Ndryshimet aty vlejnë **menjëherë online**. Maketa lidhet nga _Lidhja Arduino → Lidh USB_ (Chrome ose Edge).
+
+## Render
+
+| Variabla | Vlera |
+| --- | --- |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Kyçja e adminit online |
+| `PUBLIC_BASE_URL` | `https://autoparking.onrender.com`, për QR-kodet |
+| `SIMULATE_TRAFFIC` | Opsionale, `10`–`95`: përqindja e zënies së simuluar |
+| `DB_PATH` | `/data/parking.db`, kur ka Persistent Disk te `/data` |
+
+Pa Persistent Disk, llogaritë, rezervimet dhe historiku **fshihen** në çdo deploy ose rinisje. Të gjitha variablat shpjegohen te [`.env.example`](.env.example).
+
+## Testet
+
+```bash
+cd backend
+npm test
+```
+
+**196 teste** automatike. CI-ja i ekzekuton në çdo Pull Request dhe ndërton imazhin Docker. Testet manuale: [`docs/QR-DHE-TESTIMI.md`](docs/QR-DHE-TESTIMI.md).
+
+## Zgjidhja e problemeve
+
+| Problemi | Zgjidhja |
+| --- | --- |
+| «Hyrja e adminit është e ÇAKTIVIZUAR» | Me npm s'është gabim: krijo llogarinë te <http://localhost:3100>. Me Docker vendos `ADMIN_PASSWORD` |
+| Porta 3000 ose 3100 është e zënë | Ndale `npm start` ose Docker; të dyja bashkë nuk punojnë |
+| `Vendos ADMIN_PASSWORD në skedarin .env` | [Gjenero fjalëkalimin](#gjenero-dhe-ruaj-admin_password) |
+| Shoh versionin e vjetër | Rinise serverin dhe rifresko me `Cmd+Shift+R` / `Ctrl+Shift+R` |
+| Parking 1 «Pa sinjal» | Normale pa Arduino. Provë: paneli → _Lidhja Arduino_ → **Fillo demon** |
+| Parashikimi «Po mblidhen të dhëna» | Duhen të dhëna nga 3 ditë të ndryshme |
+| Njoftimet nuk vijnë | Duhet HTTPS ose `localhost`; në iPhone shtoje faqen në ekranin kryesor |
+| Faqja online hapet ngadalë | Plani falas fle pas 15 minutash; prit rreth 1 minutë |
+
+## Dokumentet
+
+| Dokumenti | Për çfarë |
+| --- | --- |
+| [`docs/HARDWARE.md`](docs/HARDWARE.md) | Pinet, ushqimi, firmware-i, prova e maketës |
+| [`docs/DATABAZA.md`](docs/DATABAZA.md) | Tabelat |
+| [`docs/QR-DHE-TESTIMI.md`](docs/QR-DHE-TESTIMI.md) | QR-kodet, rezervimet, pagesat, testet manuale |
+| [`backend/README.md`](backend/README.md) | API-ja |
+| [`devops/README.md`](devops/README.md) | Metrikat, dashboard-et, alarmet |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Degët, commit-et, Pull Request-et |
+
+## Kufizimet
+
+- Firmware-i është provuar me simulues, ende jo në maketën e vërtetë.
+- Arduino Uno s'ka Wi-Fi: paneli duhet të jetë i hapur në kompjuterin ku është lidhur me USB.
+- Kyçja e shoferit është telefon dhe targë, pa kod verifikimi. Kush e di targën, mund ta gjejë veturën.
+- Në planin falas të Render-it, njoftimet vonohen derisa serveri të zgjohet.
+
+## Ekipi
+
+| Anëtari | Roli |
+| --- | --- |
+| **Erblin Baliqi** (koordinator) | Maketa, Arduino, chatbot-i |
+| **Blend Arifi** | Simulatori, diagramet, analizat |
+| **Emir Daku** | Backend, API, autentikimi, Git dhe deploy |
+| **Erdi Latifi** | Databaza dhe statistikat |
+| **Isra Miftari** | Faqja, QR-kodet, komponentët UI |
+| **Loresa Demiri** | Testimi, dokumentimi, prezantimi |
+
+## English
+
+AutoParking is a smart parking system: an Arduino model with ultrasonic sensors plus three virtual car parks (390 spots), with a live 3D map, reservations, PDF invoices, a TV display and an admin panel.
+
+```bash
+git clone https://github.com/Projekti-Sistemi-i-parkimit/AUTOPARKING.git
+cd AUTOPARKING && cp .env.example .env
+cd backend && npm install && npm start
+```
+
+Site: <http://localhost:3000/\?lang\=en\> · Admin: <http://localhost:3100\> (create the account on first use). Payments and traffic in Parking 2–4 are simulated.
+
+## Licenca
+
+**MIT.** Modelet 3D dhe bibliotekat kanë licencat e veta, disa vetëm për përdorim jokomercial: [`docs/LICENCAT.md`](docs/LICENCAT.md).

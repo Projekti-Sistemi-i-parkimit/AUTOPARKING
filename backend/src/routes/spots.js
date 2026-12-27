@@ -3,11 +3,14 @@
 const { Router } = require("express");
 const { HttpError } = require("../middleware/errors");
 const { pagination, paginated, optionalEnum } = require("../lib/validate");
+const { maskPlate, maskName } = require("../lib/privacy");
+const { staffCheck } = require("../middleware/auth");
 
 // Lexim publik: vendet e parkimit, sensorët, statistikat dhe fotografia e gjendjes.
 // Këto janë edhe "read-only endpoints" për integrimet opsionale të asistentëve (M4).
 module.exports = function spotsRoutes(db, parking) {
   const router = Router();
+  const isStaff = staffCheck(db); // pa kyçje si staf, targat dhe emrat maskohen
 
   // GET /api/spots?sector=A&status=free&page=1&limit=50
   router.get("/spots", (req, res) => {
@@ -42,15 +45,23 @@ module.exports = function spotsRoutes(db, parking) {
       .get(req.params.key);
     if (!row) throw new HttpError(404, `Vendi "${req.params.key}" nuk ekziston`);
     const reservation = db
-      .prepare("SELECT visitor_name AS name, plate, created_at AS start, until FROM reservations WHERE spot_id = ?")
-      .get(row.id);
+      .prepare(
+        `SELECT visitor_name AS name, plate, starts_at AS start, until FROM reservations
+         WHERE spot_id = ? AND status IN ('reserved','active')
+           AND starts_at <= ? AND (until IS NULL OR until > ?)
+         ORDER BY starts_at LIMIT 1`
+      )
+      .get(row.id, Date.now(), Date.now());
     const session = db
       .prepare(
-        `SELECT visitor_name AS name, plate, started_at, planned_until
+        `SELECT visitor_name AS name, plate, started_at, planned_until,
+                CASE WHEN verified_at IS NULL THEN 0 ELSE 1 END AS verified
          FROM parking_sessions WHERE spot_id = ? AND ended_at IS NULL`
       )
       .get(row.id);
     const { id, ...spot } = row;
+    if (session) session.verified = !!session.verified;
+    if (!isStaff(req)) for (const x of [reservation, session]) if (x) { x.plate = maskPlate(x.plate); x.name = maskName(x.name); }
     res.json({ ...spot, reservation: reservation || null, active_session: session || null });
   });
 
@@ -90,7 +101,10 @@ module.exports = function spotsRoutes(db, parking) {
 
   // GET /api/state — fotografia e plotë (formati që pret frontend-i ekzistues)
   router.get("/state", (req, res) => {
-    res.json(parking.stateSnapshot());
+    const state = parking.stateSnapshot();
+    // Pa kyçje si staf: asnjë emër dhe asnjë targë e plotë (privatësia e shoferëve)
+    if (!isStaff(req)) for (const x of [...state.res, ...state.sessions]) { x.plate = maskPlate(x.plate); x.name = maskName(x.name); }
+    res.json(state);
   });
 
   return router;
