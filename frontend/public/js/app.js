@@ -283,6 +283,7 @@ const Flow = (window.Flow = {
         const r = await API.reserve(spotKey, body);
         if (who.note) UI.toast(who.note, "info", 6500);
         onBusy?.(false);
+        btn.disabled = false;
         onDone?.(r);
       } catch (err) { fail(err.message); }
     };
