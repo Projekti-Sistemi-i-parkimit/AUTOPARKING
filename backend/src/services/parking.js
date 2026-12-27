@@ -39,8 +39,11 @@ function createParkingService(db, config, hub) {
        ORDER BY starts_at LIMIT 1`
     ),
     activateReservation: db.prepare(
-      "UPDATE reservations SET status = 'active', checked_in_at = ? WHERE id = ? AND status = 'reserved'"
+      // Hyrja te vendi i mbajtur nga lista e pritjes e bën rezervim të zakonshëm pa orar
+      `UPDATE reservations SET status = 'active', checked_in_at = ?, until = CASE hold WHEN 1 THEN NULL ELSE until END, hold = 0
+       WHERE id = ? AND status = 'reserved'`
     ),
+    linkReservation: db.prepare("UPDATE parking_sessions SET reservation_id = ? WHERE id = ?"),
     completeReservation: db.prepare(
       `UPDATE reservations SET status = 'completed', checked_out_at = ?
        WHERE spot_id = ? AND status = 'active'`
@@ -237,6 +240,39 @@ function createParkingService(db, config, hub) {
       db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(id);
     })();
     hub.broadcast("reservation", { key: r.spot_key, action: "cancelled" });
+    freed();
+  }
+
+  // "+1 orë": lëviz VETËM orën e planifikuar të daljes (until). Asnjë pagesë dhe
+  // asnjë shumë s'preket: paguhet gjithmonë koha reale, në dalje.
+  // seen = "until" që pa shoferi. Klikimi i dyfishtë e sjell të njëjtën vlerë
+  // dhe s'shton një orë tjetër.
+  const EXTEND_MS = 3600_000;
+  function extendReservation(id, seen) {
+    if (!Number.isSafeInteger(seen)) throw new HttpError(400, 'Fusha "until" duhet të jetë ora e tanishme e daljes');
+    expireReservations();
+    const done = db.transaction(() => {
+      const now = Date.now();
+      const r = db.prepare("SELECT r.*, s.spot_key FROM reservations r JOIN spots s ON s.id = r.spot_id WHERE r.id = ?").get(id);
+      if (r?.status !== "active") throw new HttpError(409, "Vetëm parkimi aktiv mund të zgjatet", { code: "not_active" });
+      if (r.until == null) throw new HttpError(409, "Ky parkim s'ka orar daljeje, prandaj s'ka nevojë të zgjatet", { code: "open_ended" });
+      if (r.until !== seen) {
+        if (db.prepare("SELECT 1 FROM reservation_extensions WHERE reservation_id = ? AND from_until = ?").get(id, seen)) return { key: r.spot_key, until: r.until, repeated: true };
+        throw new HttpError(409, "Ora e daljes ka ndryshuar ndërkohë. Rifresko faqen", { code: "stale", until: r.until });
+      }
+      if (r.until <= now) throw new HttpError(409, "Koha e planifikuar ka mbaruar, prandaj nuk zgjatet më", { code: "ended" });
+      const until = r.until + EXTEND_MS;
+      const next = db.prepare(
+        `SELECT starts_at FROM reservations WHERE spot_id = ? AND id != ? AND status IN ('reserved','active') AND starts_at < ?
+         ORDER BY starts_at LIMIT 1`).get(r.spot_id, id, until);
+      if (next) throw new HttpError(409, "Nuk zgjatet dot: vendi është i rezervuar nga dikush tjetër menjëherë pas teje", { code: "extend_conflict", starts_at: next.starts_at });
+      db.prepare("INSERT INTO reservation_extensions (reservation_id, from_until, to_until, created_at) VALUES (?, ?, ?, ?)").run(id, r.until, until, now);
+      db.prepare("UPDATE reservations SET until = ? WHERE id = ?").run(until, id);
+      db.prepare("UPDATE parking_sessions SET planned_until = ? WHERE reservation_id = ? AND ended_at IS NULL").run(until, id);
+      return { key: r.spot_key, until, repeated: false };
+    }).immediate();
+    if (!done.repeated) hub.broadcast("reservation", { key: done.key, action: "extended" });
+    return done;
   }
 
   // E paguar = ka pagesë të regjistruar OSE s'ka shumë për t'u paguar
@@ -324,9 +360,10 @@ function createParkingService(db, config, hub) {
         if (scan && ownsReservation(r, { visitorId: scan.visitor_id, plate: scan.plate })) {
           // Rezervuesi e skanoi QR-në pak para se sensori ta shohë veturën
           const info = q.startSession.run(
-            spot.id, r.visitor_name, r.plate, now, r.until, r.phone, r.visitor_id, isPaid(r) ? now : null
+            spot.id, r.visitor_name, r.plate, now, r.hold ? null : r.until, r.phone, r.visitor_id, isPaid(r) ? now : null
           );
           q.attachScan.run(info.lastInsertRowid, scan.id);
+          q.linkReservation.run(r.id, info.lastInsertRowid);
           if (r.status === "reserved") q.activateReservation.run(now, r.id);
           return;
         }
@@ -346,7 +383,8 @@ function createParkingService(db, config, hub) {
         // Parkingjet ONLINE: vendi zihet vetëm nga aplikacioni (rezervuesi ose
         // admini), prandaj qëndrimi merr të dhënat e rezervimit.
         // Rezervim i PAGUAR → i verifikuar; i PAPAGUAR → i paverifikuar.
-        q.startSession.run(spot.id, r.visitor_name, r.plate, now, r.until, r.phone, r.visitor_id, isPaid(r) ? now : null);
+        const info = q.startSession.run(spot.id, r.visitor_name, r.plate, now, r.hold ? null : r.until, r.phone, r.visitor_id, isPaid(r) ? now : null);
+        q.linkReservation.run(r.id, info.lastInsertRowid);
         if (r.status === "reserved") q.activateReservation.run(now, r.id);
         return;
       }
@@ -374,10 +412,16 @@ function createParkingService(db, config, hub) {
     }
   }
 
-  function expireReservations() {
-    const now = Date.now();
-    return q.expireReservations.run(now, RES_POLICY.NOSHOW_MS, now).changes;
+  function expireReservations(now = Date.now()) {
+    const n = q.expireReservations.run(now, RES_POLICY.NOSHOW_MS, now).changes;
+    if (n) freed();
+    return n;
   }
+  // Kur lirohet diçka (dalje, anulim, skadim), lista e pritjes e merr vendin
+  // MENJËHERË, para se kërkesa tjetër ta kapë (services/waitlist.js)
+  const freeListeners = [];
+  const onFree = (fn) => freeListeners.push(fn);
+  const freed = () => { for (const fn of freeListeners) fn(); };
 
   // "Parkova këtu": skanimi i QR-së së vendit (ose butoni në hartën 3D).
   //   who = { plate, name?, phone?, visitorId? }
@@ -426,6 +470,7 @@ function createParkingService(db, config, hub) {
             // bëhet aktiv. Verifikohet vetëm kur fatura është e paguar.
             q.insertScan.run(spot.id, who.plate, visitorId, open.id, now);
             q.claimSession.run(name, who.plate, who.phone || null, visitorId, paid ? now : null, open.id);
+            q.linkReservation.run(r.id, open.id);
             if (r.status === "reserved") { q.activateReservation.run(now, r.id); activated = true; }
             if (!paid) refusal = "unpaid";
           } else if (!paid) {
@@ -723,6 +768,14 @@ function createParkingService(db, config, hub) {
     return { status: combine(), gates: { ...gates }, changed: before !== `${gates.in}|${gates.out}` };
   }
   const gateState = () => ({ status: combine(), gates: { ...gates } });
+  // Pas rinisjes së serverit memoria është bosh: mos trego "të mbyllura"
+  // kur databaza thotë se barriera kishte mbetur e hapur.
+  const storedGate = db.prepare("SELECT status, updated_at FROM barrier_state WHERE id = 1");
+  function barrierState() {
+    const row = storedGate.get();
+    const lost = row.status === "open" && gates.in !== "open" && gates.out !== "open";
+    return { ...row, gates: lost ? { in: "open", out: "open" } : { ...gates } };
+  }
 
   // Dëgjuesit e brendshëm të ndryshimeve (services/intelligence.js)
   const listeners = [];
@@ -737,14 +790,15 @@ function createParkingService(db, config, hub) {
     if (changes.length) {
       hub.broadcast("stats", stats(), "global");
       for (const fn of listeners) fn(changes);
+      freed();
     }
     return changes;
   }
 
   return {
     classify, ingest, applyReadings, expireReservations, sweepOfflineSensors,
-    stats, stateSnapshot, registerScan, refuseAnonymousScan, cancelReservation, setGate, gateState,
-    tariff, priceFor, billed, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, isPaid, payReservation, UNPAID_MSG,
+    stats, stateSnapshot, registerScan, refuseAnonymousScan, cancelReservation, extendReservation, setGate, gateState, barrierState,
+    tariff, priceFor, billed, reservationDue, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, onFree, isPaid, payReservation, UNPAID_MSG,
   };
 }
 

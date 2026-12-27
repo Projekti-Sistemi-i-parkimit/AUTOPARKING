@@ -332,7 +332,7 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simul
                 r.created_at, r.starts_at, r.until, r.amount_cents, r.paid_at, r.pay_method,
                 r.billed_from, r.checked_in_at, r.checked_out_at, s.sector, s.has_sensor
          FROM reservations r JOIN spots s ON s.id = r.spot_id
-         WHERE r.amount_cents > 0 ORDER BY r.id DESC LIMIT 100`
+         WHERE r.amount_cents > 0 AND r.hold = 0 ORDER BY r.id DESC LIMIT 100`
       )
       .all();
     const totals = db
@@ -346,7 +346,7 @@ module.exports = function adminRoutes(db, config, hub, adminAuth, parking, simul
     const due = db
       .prepare(
         `SELECT r.*, s.sector, s.has_sensor FROM reservations r JOIN spots s ON s.id = r.spot_id
-         WHERE r.amount_cents > 0 AND (r.status = 'active' OR (r.paid_at IS NULL AND (r.status IN ('reserved','completed') OR (r.status = 'expired' AND r.billed_from IS NOT NULL))))`
+         WHERE r.amount_cents > 0 AND r.hold = 0 AND (r.status = 'active' OR (r.paid_at IS NULL AND (r.status IN ('reserved','completed') OR (r.status = 'expired' AND r.billed_from IS NOT NULL))))`
       )
       .all().map(parking.billed).filter((b) => !b.paid);
     totals.due_cents = due.reduce((n, b) => n + b.amount_cents, 0);

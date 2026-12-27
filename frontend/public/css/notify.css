@@ -1,0 +1,16 @@
+/* Shiriti i njoftimeve (js/notify.js) */
+.notices { position: fixed; z-index: 58; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); display: grid; gap: 8px; }
+.notices:empty, body.tv-on .notices { display: none; }
+.notice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); border-left: 4px solid var(--warning, #f5a524); background: var(--card-solid, var(--card)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.3); color: var(--text); }
+.nt-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.nt-text small { color: var(--muted); }
+.notice .btn { flex: none; min-height: 40px; }
+.nt-x { flex: none; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 1rem; cursor: pointer; border-radius: 10px; }
+.nt-x:hover, .nt-x:focus-visible { background: var(--primary-soft); color: var(--text); }
+/* Lista e pritjes (js/waitlist.js) */
+.wl { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; border-left: 4px solid var(--warning, #f5a524); }
+.wl.on { border-left-color: var(--success); }
+.wl > div:first-child { flex: 1 1 260px; min-width: 0; }
+.wl h3 { margin: 0 0 4px; }
+.wl .field { margin: 10px 0 0; max-width: 260px; }
+.wl-acts { display: flex; gap: 8px; flex-wrap: wrap; }

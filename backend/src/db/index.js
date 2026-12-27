@@ -96,6 +96,8 @@ function migrate(db) {
   addColumn("reservations", "pay_method", "TEXT");
   // Prej kur matet koha e pagesës (NULL = rezervim i vjetër, matet prej hyrjes)
   addColumn("reservations", "billed_from", "INTEGER");
+  // hold = 1: vend i mbajtur për listën e pritjes (ende i papranuar)
+  addColumn("reservations", "hold", "INTEGER NOT NULL DEFAULT 0");
   addColumn("parking_sessions", "phone", "TEXT");
   addColumn("parking_sessions", "visitor_id", "INTEGER");
   addColumn("parking_sessions", "verified_at", "INTEGER");
@@ -107,6 +109,77 @@ function migrate(db) {
   addColumn("qr_scans", "session_id", "INTEGER");
   addColumn("qr_scans", "scanned_ms", "INTEGER");
   addColumn("visitor_tokens", "visitor_id", "INTEGER REFERENCES visitors(id) ON DELETE CASCADE");
+
+  // Historiku: cili rezervim e pagoi këtë qëndrim. Rreshtat e vjetër lidhen një
+  // herë të vetme, sipas vendit dhe orës reale të hyrjes (qëndrimet e një vendi
+  // s'mbivendosen kurrë). Kolona dhe lidhja bëhen bashkë ose fare.
+  const sesCols = columns("parking_sessions");
+  if (sesCols.length && !sesCols.includes("reservation_id")) {
+    db.transaction(() => {
+      addColumn("parking_sessions", "reservation_id", "INTEGER");
+      if (columns("reservations").length) db.exec(`
+        UPDATE parking_sessions SET reservation_id = (
+          SELECT r.id FROM reservations r
+          WHERE r.spot_id = parking_sessions.spot_id AND r.checked_in_at >= parking_sessions.started_at
+            AND (parking_sessions.ended_at IS NULL OR r.checked_in_at < parking_sessions.ended_at)
+          ORDER BY r.checked_in_at LIMIT 1)
+        WHERE COALESCE(phone, '') != 'sim'`);
+    })();
+  }
+  if (sesCols.length) db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_visitor_all ON parking_sessions(visitor_id, started_at)");
+
+  // Zgjatjet (+1 orë) dhe njoftimet. UNIQUE(reservation_id, from_until): i njëjti
+  // afat s'zgjatet dy herë; dedupe_key: i njëjti njoftim s'krijohet dy herë.
+  if (columns("reservations").length) db.exec(`
+    CREATE TABLE IF NOT EXISTS reservation_extensions (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+      from_until     INTEGER NOT NULL,
+      to_until       INTEGER NOT NULL,
+      created_at     INTEGER NOT NULL,
+      UNIQUE (reservation_id, from_until)
+    );
+    CREATE TABLE IF NOT EXISTS notifications (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind           TEXT NOT NULL,
+      visitor_id     INTEGER,
+      reservation_id INTEGER REFERENCES reservations(id) ON DELETE CASCADE,
+      data           TEXT NOT NULL,
+      dedupe_key     TEXT NOT NULL UNIQUE,
+      created_at     INTEGER NOT NULL,
+      expires_at     INTEGER NOT NULL,
+      push_state     TEXT NOT NULL DEFAULT 'pending' CHECK (push_state IN ('pending','sent','failed','none')),
+      attempts       INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_pending ON notifications(id) WHERE push_state = 'pending';
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint       TEXT NOT NULL UNIQUE,
+      p256dh         TEXT NOT NULL,
+      auth           TEXT NOT NULL,
+      lang           TEXT NOT NULL DEFAULT 'sq',
+      visitor_id     INTEGER,
+      created_at     INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_visitor ON push_subscriptions(visitor_id);
+    CREATE TABLE IF NOT EXISTS push_links (
+      subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+      reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+      PRIMARY KEY (subscription_id, reservation_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_push_links_res ON push_links(reservation_id);
+    CREATE TABLE IF NOT EXISTS waitlist (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      visitor_id     INTEGER NOT NULL,
+      sector         TEXT,
+      status         TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','offered','accepted','cancelled','expired')),
+      created_at     INTEGER NOT NULL,
+      closed_at      INTEGER,
+      reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_one ON waitlist(visitor_id) WHERE status IN ('waiting','offered');
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_res_hold ON reservations(spot_id) WHERE hold = 1 AND status = 'reserved';
+  `);
 
   // Ngjarjet e portës: CHECK-u i vjetër lejonte vetëm 'entry'/'exit'. SQLite
   // s'e ndryshon dot një CHECK — tabela rindërtohet duke ruajtur rreshtat.

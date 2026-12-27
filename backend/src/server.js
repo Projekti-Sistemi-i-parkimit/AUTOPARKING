@@ -86,6 +86,9 @@ try {
 
 // Mostrat e zënies çdo 5 minuta: grafikët dhe parashikimi
 app.locals.intel.start();
+// Njoftimet para mbarimit të kohës (punojnë edhe kur askush s'e ka faqen hapur)
+app.locals.notifier.start();
+app.locals.waitlist.start();
 
 let adminServer = null;
 
@@ -125,6 +128,8 @@ function shutdown() {
   console.log("\nPo mbyllet serveri…");
   // Simulimi ndalet pa e ndryshuar cilësimin e ruajtur (vazhdon në nisjen tjetër)
   try { app.locals.simulator.stop({ persist: false }); } catch { /* s'ka rëndësi në mbyllje */ }
+  app.locals.notifier.stop();
+  app.locals.waitlist.stop();
   app.locals.hub.close();
   if (adminServer) adminServer.close();
   server.close(() => {

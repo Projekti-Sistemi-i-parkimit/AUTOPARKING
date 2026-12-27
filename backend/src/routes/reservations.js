@@ -147,5 +147,13 @@ module.exports = function reservationRoutes(db, parking, hub) {
     res.json(view(findByToken(req.params.token)));
   });
 
+  // POST /api/reservation/:token/extend  { until } — "+1 orë" (edhe pa llogari).
+  // until = ora e daljes që sheh shoferi; nuk ka asnjë pagesë këtu.
+  router.post("/reservation/:token/extend", (req, res) => {
+    const r = findByToken(req.params.token);
+    parking.extendReservation(r.id, (req.body || {}).until);
+    res.json(view(findByToken(req.params.token)));
+  });
+
   return router;
 };
