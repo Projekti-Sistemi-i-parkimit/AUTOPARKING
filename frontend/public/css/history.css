@@ -1,0 +1,18 @@
+/* #/history — Historiku im (js/history.js). Pllakat e totaleve: .fc-tiles te forecast.css */
+.hs-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; align-items: end; }
+.hs-filters .btn { margin-bottom: 14px; min-height: 42px; }
+#hsList { transition: opacity .2s; }
+#hsList.loading { opacity: .55; }
+.hs-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hs-acts { text-align: right; }
+.hs-acts .btn + .btn { margin-left: 6px; }
+.hs-pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; }
+@media (max-width: 1100px) {
+  .hs-table, .hs-table tbody, .hs-table tr, .hs-table td { display: block; }
+  table.tbl.hs-table { min-width: 0; }
+  .hs-table thead { display: none; }
+  .hs-table tr { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .hs-table tbody td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; white-space: normal; text-align: right; }
+  .hs-table td[data-l]::before { content: attr(data-l); color: var(--muted); font-size: .8rem; }
+  .hs-table .hs-acts { justify-content: flex-end; margin-top: 6px; }
+}

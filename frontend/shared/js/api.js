@@ -56,7 +56,8 @@ const API = (() => {
   }
 
   // Thirrja bazë: kthen JSON ose hedh ApiError me mesazhin e serverit.
-  async function request(method, path, { body, auth, apiKey } = {}) {
+  // blob: true → skedar (p.sh. fatura PDF); gabimet mbeten JSON.
+  async function request(method, path, { body, auth, apiKey, blob } = {}) {
     const headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (auth === "admin" && store.adminToken) headers["Authorization"] = `Bearer ${store.adminToken}`;
@@ -72,6 +73,7 @@ const API = (() => {
     } catch {
       throw new ApiError(0, "S'ka lidhje me serverin — kontrollo që backend-i është duke punuar");
     }
+    if (blob && res.ok) return res.blob();
     let json = null;
     try { json = await res.json(); } catch { /* trup bosh */ }
     if (!res.ok) {
@@ -122,6 +124,8 @@ const API = (() => {
     spot: (key) => get(`/api/spots/${encodeURIComponent(key)}`),
     readings: (key, params = {}) => get(`/api/spots/${encodeURIComponent(key)}/readings?${new URLSearchParams(params)}`),
     sensors: () => get("/api/sensors"),
+    forecast: (sector) => get(`/api/forecast?sector=${encodeURIComponent(sector)}`),
+    display: () => get("/api/display"),
     gateEvents: (params = {}) => get(`/api/events?${new URLSearchParams(params)}`),
     barrier: () => get("/api/barrier"),
     barrierEvents: (params = {}) => get(`/api/barrier/events?${new URLSearchParams(params)}`),
@@ -192,6 +196,10 @@ const API = (() => {
     // Pagesa online e faturës së rezervimit (demo: simulohet, pa të dhëna kartele)
     reservationPay: (token, method) => post(`/api/reservation/${encodeURIComponent(token)}/pay`, { method }),
     myReservations: () => get(`/api/my/reservations${guestQuery()}`, asMe()),
+    // Historiku im: vetëm me llogari
+    history: (params = {}) => get(`/api/my/history?${new URLSearchParams(params)}`, { auth: "visitor" }),
+    historyStats: () => get("/api/my/history/stats", { auth: "visitor" }),
+    historyInvoice: (id, lang) => get(`/api/my/history/${encodeURIComponent(id)}/invoice.pdf?lang=${lang}`, { auth: "visitor", blob: true }),
     reservation: (token) => get(`/api/reservation/${encodeURIComponent(token)}`),
     reservationCheckin: (token) => post(`/api/reservation/${encodeURIComponent(token)}/checkin`),
     reservationCheckout: (token) => post(`/api/reservation/${encodeURIComponent(token)}/checkout`),

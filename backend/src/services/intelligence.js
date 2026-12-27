@@ -183,21 +183,31 @@ function createIntelligence(db, parking, hub, config = {}) {
     }
     return err.length >= 6 ? { samples: err.length, mae: +mean(err).toFixed(1), naive_mae: +mean(naive).toFixed(1) } : null;
   }
+  // Matja kushton (rreth 150 ms me 90 ditë histori) dhe ndryshon vetëm kur
+  // mbyllet një orë e re, prandaj mbahet në memorie.
+  const measured = new Map();
+  function accuracyOf(sector, rows, now) {
+    const sig = `${hourOf(now)}|${rows.length}`;
+    if (measured.get(sector)?.sig !== sig) measured.set(sector, { sig, value: backtest(rows.slice(-24 * 21)) });
+    return measured.get(sector).value;
+  }
   function forecast(sector, { hours = 12, now = Date.now(), withBacktest = false } = {}) {
     if (!LOTS[sector]) throw new HttpError(404, "Parkingu nuk ekziston");
     const rows = hourly(sector);
     const days = new Set(rows.map((r) => dayKey(r.h))).size;
     const live = occupancy().find((o) => o.sector === sector);
     const current = live?.known ? (100 * live.occupied) / live.known : null;
-    const base = { sector, days, needed_days: MIN_DAYS, current_pct: current === null ? null : Math.round(current), simulated: rows.some((r) => r.sim > 0) };
+    const capacity = live?.known || 0;
+    const freeAt = (pct) => Math.round(capacity * (1 - pct / 100));
+    const base = { sector, capacity, current_free: current === null ? null : capacity - live.occupied, days, needed_days: MIN_DAYS, current_pct: current === null ? null : Math.round(current), simulated: rows.some((r) => r.sim > 0) };
     if (days < MIN_DAYS || current === null) return { ...base, ready: false, data: [], method: null };
     const data = [];
     for (let i = 1; i <= hours; i++) {
       const pct = predict(rows, now, current, i);
-      if (pct !== null) data.push({ ts: hourOf(now) + i * HOUR, pct: Math.round(pct) });
+      if (pct !== null) data.push({ ts: hourOf(now) + i * HOUR, pct: Math.round(pct), free: freeAt(pct) });
     }
     const peak = data.reduce((a, b) => (!a || b.pct > a.pct ? b : a), null);
-    return { ...base, ready: data.length > 0, data, peak, method: "hour-profile", accuracy: withBacktest ? backtest(rows.slice(-24 * 21)) : undefined };
+    return { ...base, ready: data.length > 0, data, peak, method: "hour-profile", accuracy: withBacktest ? accuracyOf(sector, rows, now) : undefined };
   }
 
   /* ---------- Alarmet ---------- */
@@ -320,7 +330,7 @@ function createIntelligence(db, parking, hub, config = {}) {
     timer = setInterval(() => { try { sample(); } catch (e) { console.error("Mostra e zënies dështoi:", e.message); } }, SAMPLE_MS);
     timer.unref?.();
   }
-  return { features, setFeature, recommend, forecast, alerts, health, sensorHealth, analytics, heat, replay, sample, occupancy, start, stop: () => clearInterval(timer), MIN_DAYS };
+  return { features, setFeature, recommend, forecast, alerts, health, sensorHealth, analytics, heat, replay, sample, occupancy, start, stop: () => clearInterval(timer), MIN_DAYS, FULL_PCT };
 }
 
 module.exports = { createIntelligence };

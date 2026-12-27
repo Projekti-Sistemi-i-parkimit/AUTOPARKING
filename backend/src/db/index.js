@@ -108,6 +108,24 @@ function migrate(db) {
   addColumn("qr_scans", "scanned_ms", "INTEGER");
   addColumn("visitor_tokens", "visitor_id", "INTEGER REFERENCES visitors(id) ON DELETE CASCADE");
 
+  // Historiku: cili rezervim e pagoi këtë qëndrim. Rreshtat e vjetër lidhen një
+  // herë të vetme, sipas vendit dhe orës reale të hyrjes (qëndrimet e një vendi
+  // s'mbivendosen kurrë). Kolona dhe lidhja bëhen bashkë ose fare.
+  const sesCols = columns("parking_sessions");
+  if (sesCols.length && !sesCols.includes("reservation_id")) {
+    db.transaction(() => {
+      addColumn("parking_sessions", "reservation_id", "INTEGER");
+      if (columns("reservations").length) db.exec(`
+        UPDATE parking_sessions SET reservation_id = (
+          SELECT r.id FROM reservations r
+          WHERE r.spot_id = parking_sessions.spot_id AND r.checked_in_at >= parking_sessions.started_at
+            AND (parking_sessions.ended_at IS NULL OR r.checked_in_at < parking_sessions.ended_at)
+          ORDER BY r.checked_in_at LIMIT 1)
+        WHERE COALESCE(phone, '') != 'sim'`);
+    })();
+  }
+  if (sesCols.length) db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_visitor_all ON parking_sessions(visitor_id, started_at)");
+
   // Ngjarjet e portës: CHECK-u i vjetër lejonte vetëm 'entry'/'exit'. SQLite
   // s'e ndryshon dot një CHECK — tabela rindërtohet duke ruajtur rreshtat.
   const gate = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gate_events'").get();

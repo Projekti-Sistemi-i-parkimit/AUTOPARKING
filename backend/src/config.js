@@ -21,6 +21,13 @@ function adminPort() {
   return process.env.RENDER ? 0 : 3100;
 }
 
+// Orët në faturat PDF. Serverët në cloud punojnë me UTC, prandaj zona jepet enkas.
+function timeZone() {
+  const zone = (process.env.TIME_ZONE || "").trim() || "Europe/Belgrade";
+  try { new Intl.DateTimeFormat("en", { timeZone: zone }); return zone; }
+  catch { console.error(`⚠ TIME_ZONE="${zone}" nuk njihet — përdoret Europe/Belgrade`); return "Europe/Belgrade"; }
+}
+
 const config = {
   port: parseInt(process.env.PORT || "3000", 10),
   // Paneli i adminit hapet në një server tjetër nga faqja publike:
@@ -40,6 +47,7 @@ const config = {
   // lokal: frontend-i atëherë përdor adresën aktuale të shfletuesit.
   // Në Render mjafton RENDER_EXTERNAL_URL (e vendos vetë platforma).
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, ""),
+  timeZone: timeZone(),
   // Tarifa për orë (në cent). Paguhet koha reale e qëndrimit; 0 = falas.
   reservationRateCents: parseInt(process.env.RESERVATION_RATE_CENTS || "100", 10),
   // Pragjet e klasifikimit të distancës (shih README: ≤3cm = e zënë, ≤10cm = e lirë)

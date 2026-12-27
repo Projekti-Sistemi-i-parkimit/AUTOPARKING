@@ -64,6 +64,8 @@ Gjithsej **390 vende**. Numri i tyre caktohet në një skedar të vetëm,
 - «Gjej vendin më të afërt»: zgjedh vendin e lirë dhe tregon rrugën deri aty.
 - Rezervim vetëm me targë, faturë me QR, pagesë demonstruese, kohëmatës live prej rezervimit.
 - «Gjej veturën» me rrugë të animuar, «Vozit» me W A S D, asistent me pyetje të lira.
+- Parashikimi i zënies te ballina: 12 orët e ardhshme, kulmi dhe gabimi i matur, nga mostrat reale (duhen 3 ditë histori).
+- «Historiku im» (`#/history`, vetëm me llogari): parkimet, totalet, filtrat dhe fatura PDF. Targa vetëm nuk mjafton.
 - Vende me karikim elektrik dhe për persona me aftësi të kufizuara.
 - Shqip dhe anglisht, temë e errët dhe e çelët.
 
@@ -72,6 +74,12 @@ Gjithsej **390 vende**. Numri i tyre caktohet në një skedar të vetëm,
 - Përmbledhja: gjendja e çdo parkingu dhe kati, hyrje-daljet e fundit, sensorët dhe barrierat.
 - Rezervimet dhe faturat: të arkëtuara, të papaguara, pagesë kesh.
 - Vendet, vizitorët, QR-kodet, simulimi i trafikut, përdoruesit, çelësat API dhe audit log.
+
+**Ekrani i hyrjes (`#/display`)**
+
+- Për TV, monitor ose projektor: `http://localhost:3000/#/display`, pa kyçje. Tasti `F` = ekran i plotë.
+- Vendet e lira, çdo parking, lëvizjet e fundit, sensorët dhe barrierat, live me SSE. Asnjë targë apo emër.
+- Kur bie lidhja e tregon qartë dhe rilidhet vetë.
 
 **Maketa (Arduino Uno)**
 
@@ -187,6 +195,10 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │   ├── public/              # FAQJA PUBLIKE (shoferët) — porta 3000
 │   │   ├── index.html       # Korniza (menyja anësore, skedat Parking 1–4)
 │   │   ├── js/app.js        # Pamjet: ballina, harta, QR, gjej veturën, rezervo, fatura
+│   │   ├── js/forecast.js   # Ballina: parashikimi i zënies (SVG)
+│   │   ├── js/display.js    # Ekrani i hyrjes #/display
+│   │   ├── js/history.js    # Historiku im #/history
+│   │   ├── css/             # forecast.css, display.css, history.css
 │   │   ├── js/map2d.js      # Harta 2D
 │   │   ├── js/scene3d.js    # Skena 3D (three.js) — e njëjta për të 4 parkingjet
 │   │   ├── js/traffic3d.js  # Veturat që hyjnë e dalin live në 3D
@@ -304,6 +316,7 @@ dhe seed-i (admini + çelësi API) ekzekutohen automatikisht në nisje dhe janë
 | `OCC_THRESHOLD_CM` / `MAX_RANGE_CM`             | `3` / `10`        | Pragjet e klasifikimit (cm)                                                                                                                                               |
 | `SENSOR_OFFLINE_S`                              | `45`              | Sekondat e heshtjes së Arduino-s para se vendet me sensor të shënohen OFFLINE                                                                                             |
 | `SIMULATE_TRAFFIC`                              | (bosh)            | Trafiku i simuluar në Parking 2–4: bosh/`0`/`off` = i ndalur; numër `10`–`95` = niset vetë me kaq % zënie. Zgjedhja e adminit në panel ruhet në databazë dhe ka përparësi |
+| `TIME_ZONE`                                     | `Europe/Belgrade` | Zona kohore e orëve në faturat PDF |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | `admin` / `admin` | Vetëm për profilin lokal `monitoring`                                                                                                                                     |
 
 ### 3b. Nisja pa Docker (zhvillim lokal)
@@ -483,13 +496,13 @@ QR te vendet (adresa e vjetër e QR-së së një vendi tregon vetëm faturën/re
 
 ## 🧪 Testimi
 
-Testet e automatizuara të backend-it (**151 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
+Testet e automatizuara të backend-it (**174 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
 faturat dhe pagesat e rezervimeve, përdorimi pa regjistrim, rezervimet te maketa, dy barrierat, autentikimi,
 sensorët, llogaritë e vizitorëve, skanimi i QR-së dhe verifikimi për barrierën, rezervimet, SSE, databaza,
 kufizimi i login-it; rregullat e maketës — vendi i rezervuar e refuzon skanimin e të tjerëve
 (`physical-rules.test.js`); planimetria e 390 vendeve dhe rrugët deri te çdo vend, edhe nëpër rampë
 (`layout.test.js`); trafiku i simuluar (`simulator.test.js`); rekomandimi, parashikimi, privatësia dhe siguria
-(`intelligence.test.js`); përkthimi anglisht (`i18n.test.js`)):
+(`intelligence.test.js`); parashikimi te ballina (`forecast.test.js`) dhe ekrani i hyrjes (`display.test.js`); historiku dhe faturat PDF (`history.test.js`); përkthimi anglisht (`i18n.test.js`)):
 
 ```bash
 cd backend && npm test

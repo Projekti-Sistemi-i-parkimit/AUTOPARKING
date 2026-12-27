@@ -1,0 +1,27 @@
+/* Ballina: parashikimi i zënies (js/forecast.js) */
+.fc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fc-lead { font-size: 1.15rem; font-weight: 650; margin: 4px 0 14px; }
+#fcBody { transition: opacity .2s; }
+#fcBody.loading { opacity: .55; }
+.fc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.fc-tile { padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card2); }
+.fc-tile small, .fc-tile span { display: block; color: var(--muted); font-size: .74rem; }
+.fc-tile b { display: block; font-size: 1.45rem; line-height: 1.3; }
+.fc-days { max-width: 340px; margin-top: 8px; }
+.fc-days .bar-fill { background: var(--primary); }
+.fc-plot { position: relative; width: 100%; min-height: 230px; }
+.fc-plot svg { display: block; border-radius: 8px; touch-action: pan-y; }
+.fc-plot svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fc-plot [hidden] { display: none; }
+.fc-grid { stroke: var(--border); stroke-width: 1; }
+.fc-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.fc-label { fill: var(--text); font-size: 13px; font-weight: 700; }
+.fc-line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fc-area { fill: var(--primary); opacity: .1; }
+.fc-dot { fill: var(--primary); stroke: var(--card-solid); stroke-width: 2; }
+.fc-cross { stroke: var(--muted); stroke-width: 1; }
+.fc-tip { position: absolute; top: 0; pointer-events: none; white-space: nowrap; padding: 6px 10px; border-radius: 9px; background: var(--card-solid); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: .78rem; }
+.fc-tip b { margin-right: 7px; font-size: .92rem; }
+.fc-tip span { color: var(--muted); }
+.fc-table { width: 100%; max-width: 460px; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.fc-table th, .fc-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }

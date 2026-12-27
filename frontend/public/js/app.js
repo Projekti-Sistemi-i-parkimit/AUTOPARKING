@@ -13,6 +13,8 @@
      #/reserve     Rezervo — pa regjistrim (mjafton targa; një prekje kur njihesh)
      #/r/TOKEN     Rezervimi im (QR-ja e rezervimit)
      #/qr          QR Parking — kodi me dorë, parkimi im, QR-të e rezervimeve
+     #/history     Historiku im dhe faturat PDF, vetëm me llogari (js/history.js)
+     #/display     Ekrani i hyrjes për TV / projektor (js/display.js)
 
    Pamja 3D jeton te js/scene3d.js (modul ES, ngarkohet vetëm kur duhet),
    harta 2D te js/map2d.js; gjeometria e parkingjeve te js/lots.js.
@@ -713,6 +715,7 @@ const Viewer = (window.Viewer = {
 /* ---------- SSE: përditësimet në kohë reale ---------- */
 const Live = (window.Live = {
   es: null, timer: null, barrier: "closed",
+  online: false, lost: false, wait: 3000,
   gates: { in: "closed", out: "closed" }, // barriera e hyrjes / e daljes (Parking 1)
 
   setGates(b) {
@@ -723,8 +726,19 @@ const Live = (window.Live = {
 
   connect() {
     this.es = new EventSource("/api/realtime"); // rilidhje automatike nga shfletuesi
-    this.es.onopen = () => this.setStatus(true);
-    this.es.onerror = () => this.setStatus(false);
+    this.es.onopen = () => {
+      this.setStatus(true);
+      this.wait = 3000;
+      if (this.lost) { this.lost = false; this.refreshAnd(true); } // ngjarjet e humbura gjatë shkëputjes
+    };
+    this.es.onerror = () => {
+      this.setStatus(false);
+      this.lost = true;
+      // Përgjigje me gabim (p.sh. 502 gjatë rideploy-it): shfletuesi heq dorë, prandaj rilidhemi vetë
+      if (this.es.readyState !== EventSource.CLOSED) return;
+      setTimeout(() => this.connect(), this.wait);
+      this.wait = Math.min(30_000, this.wait * 2);
+    };
     const on = (name, fn) => this.es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { /* bosh */ } fn(d || {}); });
 
     on("spot_update", (d) => {
@@ -785,6 +799,7 @@ const Live = (window.Live = {
   },
 
   setStatus(on) {
+    this.online = on;
     UI.$("liveChip").classList.toggle("on", on);
     UI.$("liveText").textContent = on ? "Live" : "Offline";
   },
@@ -833,6 +848,8 @@ const Router = (window.Router = {
     const seq = ++this.seq;
     this.live = null;
     Viewer.destroy();
+    Display.leave?.();
+    document.body.classList.toggle("tv-on", r.route === "display");
     Shell.renderTabs();
     v.className = `view route-${r.route}`;
     try {
@@ -844,6 +861,8 @@ const Router = (window.Router = {
         case "reserve": await Views.reserve(v, r.q); break;
         case "r": await Views.reservation(v, r.sub); break;
         case "qr": await Views.qr(v); break;
+        case "history": await ParkHistory.view(v); break;
+        case "display": await Display.view(v); break;
         default: v.innerHTML = `<div class="card card-pad"><h3>404</h3><p class="muted">Faqja nuk u gjet.</p><a class="btn mt" href="#/">Kthehu te ballina</a></div>`;
       }
     } catch (e) {
@@ -956,7 +975,7 @@ const Views = (window.Views = {
           ${mode === "home" ? `<div class="card card-pad" id="assistPanel"></div>` : `<div class="card card-pad" id="lotStats"></div>`}
         </aside>
       </section>
-      ${mode === "home" ? `<section class="grid-3 mt" id="homeStats"></section>` : ""}`;
+      ${mode === "home" ? `${Forecast.html(LOTS[this.lot])}<section class="grid-3 mt" id="homeStats"></section>` : ""}`;
 
     const paint = () => {
       if (mode === "home") { this.paintLotCards(); this.paintHomeStats(); }
@@ -967,6 +986,7 @@ const Views = (window.Views = {
     paint();
     if (mode === "home") {
       this.paintAssistant();
+      Forecast.mount(this.lot, seq);
       UI.$("quickPark").onclick = () => {
         const key = this.pickNearest(false);
         if (key) this.showOnMap(key);

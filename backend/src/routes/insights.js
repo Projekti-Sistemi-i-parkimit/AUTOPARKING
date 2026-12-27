@@ -23,7 +23,8 @@ function publicInsights(intel) {
     const need = req.query.need ? requireEnum(req.query.need, "need", ["ev", "accessible"]) : null;
     res.json(intel.recommend({ sector: sectorOf(req.query.sector, false), prefer: String(req.query.prefer || "balanced"), need, hours: int(req.query.hours, 2, 1, 72) }));
   });
-  router.get("/forecast", (req, res) => res.json(intel.forecast(sectorOf(req.query.sector))));
+  // "accuracy" (gabimi i matur) llogaritet një herë në orë për çdo parking
+  router.get("/forecast", (req, res) => res.json(intel.forecast(sectorOf(req.query.sector), { withBacktest: true })));
   return router;
 }
 

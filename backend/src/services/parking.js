@@ -41,6 +41,7 @@ function createParkingService(db, config, hub) {
     activateReservation: db.prepare(
       "UPDATE reservations SET status = 'active', checked_in_at = ? WHERE id = ? AND status = 'reserved'"
     ),
+    linkReservation: db.prepare("UPDATE parking_sessions SET reservation_id = ? WHERE id = ?"),
     completeReservation: db.prepare(
       `UPDATE reservations SET status = 'completed', checked_out_at = ?
        WHERE spot_id = ? AND status = 'active'`
@@ -327,6 +328,7 @@ function createParkingService(db, config, hub) {
             spot.id, r.visitor_name, r.plate, now, r.until, r.phone, r.visitor_id, isPaid(r) ? now : null
           );
           q.attachScan.run(info.lastInsertRowid, scan.id);
+          q.linkReservation.run(r.id, info.lastInsertRowid);
           if (r.status === "reserved") q.activateReservation.run(now, r.id);
           return;
         }
@@ -346,7 +348,8 @@ function createParkingService(db, config, hub) {
         // Parkingjet ONLINE: vendi zihet vetëm nga aplikacioni (rezervuesi ose
         // admini), prandaj qëndrimi merr të dhënat e rezervimit.
         // Rezervim i PAGUAR → i verifikuar; i PAPAGUAR → i paverifikuar.
-        q.startSession.run(spot.id, r.visitor_name, r.plate, now, r.until, r.phone, r.visitor_id, isPaid(r) ? now : null);
+        const info = q.startSession.run(spot.id, r.visitor_name, r.plate, now, r.until, r.phone, r.visitor_id, isPaid(r) ? now : null);
+        q.linkReservation.run(r.id, info.lastInsertRowid);
         if (r.status === "reserved") q.activateReservation.run(now, r.id);
         return;
       }
@@ -426,6 +429,7 @@ function createParkingService(db, config, hub) {
             // bëhet aktiv. Verifikohet vetëm kur fatura është e paguar.
             q.insertScan.run(spot.id, who.plate, visitorId, open.id, now);
             q.claimSession.run(name, who.plate, who.phone || null, visitorId, paid ? now : null, open.id);
+            q.linkReservation.run(r.id, open.id);
             if (r.status === "reserved") { q.activateReservation.run(now, r.id); activated = true; }
             if (!paid) refusal = "unpaid";
           } else if (!paid) {
@@ -723,6 +727,14 @@ function createParkingService(db, config, hub) {
     return { status: combine(), gates: { ...gates }, changed: before !== `${gates.in}|${gates.out}` };
   }
   const gateState = () => ({ status: combine(), gates: { ...gates } });
+  // Pas rinisjes së serverit memoria është bosh: mos trego "të mbyllura"
+  // kur databaza thotë se barriera kishte mbetur e hapur.
+  const storedGate = db.prepare("SELECT status, updated_at FROM barrier_state WHERE id = 1");
+  function barrierState() {
+    const row = storedGate.get();
+    const lost = row.status === "open" && gates.in !== "open" && gates.out !== "open";
+    return { ...row, gates: lost ? { in: "open", out: "open" } : { ...gates } };
+  }
 
   // Dëgjuesit e brendshëm të ndryshimeve (services/intelligence.js)
   const listeners = [];
@@ -743,8 +755,8 @@ function createParkingService(db, config, hub) {
 
   return {
     classify, ingest, applyReadings, expireReservations, sweepOfflineSensors,
-    stats, stateSnapshot, registerScan, refuseAnonymousScan, cancelReservation, setGate, gateState,
-    tariff, priceFor, billed, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, isPaid, payReservation, UNPAID_MSG,
+    stats, stateSnapshot, registerScan, refuseAnonymousScan, cancelReservation, setGate, gateState, barrierState,
+    tariff, priceFor, billed, reservationDue, pricing, setPricing, isOpenAt, sessionFee, paySession, onChanges, isPaid, payReservation, UNPAID_MSG,
   };
 }
 

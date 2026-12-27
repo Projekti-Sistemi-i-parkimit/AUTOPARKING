@@ -27,13 +27,7 @@ module.exports = function eventsRoutes(db, parking) {
   // GET /api/barrier — gjendja aktuale: e përmbledhur + për secilën barrierë
   // (gates.in = hyrja, gates.out = dalja)
   router.get("/barrier", (req, res) => {
-    const row = db.prepare("SELECT status, updated_at FROM barrier_state WHERE id = 1").get();
-    const live = parking ? parking.gateState().gates : { in: row.status, out: row.status };
-    // Pas rinisjes së serverit memoria është bosh: mos trego "të mbyllura"
-    // kur databaza thotë se barriera kishte mbetur e hapur.
-    const gates = row.status === "open" && live.in !== "open" && live.out !== "open"
-      ? { in: "open", out: "open" } : live;
-    res.json({ ...row, gates });
+    res.json(parking.barrierState());
   });
 
   // GET /api/barrier/events?page=1&limit=50

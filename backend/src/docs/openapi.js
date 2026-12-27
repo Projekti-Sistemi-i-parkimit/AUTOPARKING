@@ -374,6 +374,58 @@ module.exports = {
         responses: { 200: { description: "{ ok, key, freed }" }, 404: errorResponse("S'ke veturë në këtë vend") },
       },
     },
+    "/api/my/history": {
+      get: {
+        tags: ["Vizitorët"],
+        summary: "Historiku im i parkimeve (vetëm me llogari)",
+        description:
+          "Identiteti merret vetëm nga token-i; ?plate= nuk pranohet. payment_status: paid | unpaid | partial | free | separate " +
+          "(separate = e pagoi një rezervim që s'e bëri kjo llogari). Kohët janë epoch ms.",
+        security: [{ bearer: [] }],
+        parameters: [
+          { name: "from", in: "query", schema: { type: "integer" } },
+          { name: "to", in: "query", schema: { type: "integer" } },
+          { name: "sector", in: "query", schema: { type: "string" } },
+          { name: "status", in: "query", schema: { type: "string", enum: ["active", "completed", "cancelled", "expired"] } },
+          { name: "payment", in: "query", schema: { type: "string", enum: ["paid", "unpaid", "partial", "free", "separate"] } },
+          ...pageParams,
+        ],
+        responses: {
+          200: {
+            description:
+              "Faqëzuar: { id, kind, key, sector, plate, date, entry_at, exit_at, duration_ms, status, payment_status, " +
+              "amount_cents, paid_cents, due_cents, hours, unit_cents, currency, paid_at, pay_method, invoice_no }",
+          },
+          400: errorResponse("Filtër i pavlefshëm"), 401: errorResponse("Pa llogari"),
+        },
+      },
+    },
+    "/api/my/history/stats": {
+      get: {
+        tags: ["Vizitorët"], summary: "Totalet e mia", security: [{ bearer: [] }],
+        responses: { 200: { description: "{ sessions, active, completed, total_duration_ms, spent_cents, due_cents, currency }" }, 401: errorResponse("Pa llogari") },
+      },
+    },
+    "/api/my/history/{id}": {
+      get: {
+        tags: ["Vizitorët"], summary: "Një parkim i imi", security: [{ bearer: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: "s12" }],
+        responses: { 200: { description: "Si te lista" }, 401: errorResponse("Pa llogari"), 404: errorResponse("S'ekziston ose s'është i yti") },
+      },
+    },
+    "/api/my/history/{id}/invoice.pdf": {
+      get: {
+        tags: ["Vizitorët"], summary: "Fatura PDF e një parkimi të përfunduar", security: [{ bearer: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" }, example: "s12" },
+          { name: "lang", in: "query", schema: { type: "string", enum: ["sq", "en"] } },
+        ],
+        responses: {
+          200: { description: "application/pdf" }, 401: errorResponse("Pa llogari"),
+          404: errorResponse("S'ekziston ose s'është i yti"), 409: errorResponse("Parkim aktiv ose pa pagesë: s'ka faturë"),
+        },
+      },
+    },
     "/api/my/reservations": {
       get: {
         tags: ["Vizitorët"],
@@ -451,6 +503,42 @@ module.exports = {
           content: { "application/json": { schema: { type: "object", properties: { method: { type: "string", enum: ["card", "ebanking"] } } } } },
         },
         responses: { 200: { description: "Rezervimi (status: cancelled)" }, 402: errorResponse("Koha e pagesës ka filluar (code: \"cancel_unpaid\")"), 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi s'është më në pritje") },
+      },
+    },
+    "/api/forecast": {
+      get: {
+        tags: ["Vendet"],
+        summary: "Parashikimi i zënies për 12 orët e ardhshme të një parkingu",
+        description:
+          "Profili sipas orës (ditë pune / fundjavë) nga mostrat reale çdo 5 minuta, plus devijimi i tanishëm. " +
+          "Nën `needed_days` ditë histori kthen `ready: false` dhe `data: []` — nuk hamendësohet asgjë. " +
+          "`simulated: true` = historia përmban trafik të simuluar.",
+        parameters: [{ name: "sector", in: "query", required: true, schema: { type: "string" }, example: "B" }],
+        responses: {
+          200: {
+            description:
+              "{ sector, ready, days, needed_days, capacity, current_pct, current_free, simulated, method, " +
+              "data: [{ ts, pct, free }], peak: { ts, pct, free }, accuracy: { samples, mae, naive_mae } | null }",
+          },
+          404: errorResponse("Parkingu nuk ekziston"),
+        },
+      },
+    },
+    "/api/display": {
+      get: {
+        tags: ["Vendet"],
+        summary: "Të dhënat e ekranit të hyrjes (#/display)",
+        description:
+          "Publike, vetëm numra: totali, çdo parking, sensorët, barrierat dhe 8 lëvizjet e fundit sipas vendit. " +
+          "Pa targa, emra, telefona ose fatura. Klienti e rilexon kur vjen një ngjarje te /api/realtime. " +
+          "status: open | busy | full | closed | offline.",
+        responses: {
+          200: {
+            description:
+              "{ ts, overall, sectors: [{ sector, total, known, occupied, reserved, free, occupancy_pct, simulated, status }], " +
+              "sensors: { total, online }, gates: { in, out }, activity: [{ type, key, ts, sim }] }",
+          },
+        },
       },
     },
     "/api/realtime": {

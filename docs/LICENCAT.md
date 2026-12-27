@@ -23,3 +23,4 @@ licencë. Për përdorim komercial duhen zëvendësuar.
 | [html5-qrcode](https://github.com/mebjas/html5-qrcode) | Apache 2.0, `frontend/public/vendor/html5-qrcode-LICENSE.txt` |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
 | [Express](https://expressjs.com), [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) | MIT (instalohen me npm) |
+| [PDFKit](https://pdfkit.org) (faturat PDF) | MIT (instalohet me npm) |

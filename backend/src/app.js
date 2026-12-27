@@ -21,6 +21,9 @@ const eventsRoutes = require("./routes/events");
 const qrRoutes = require("./routes/qr");
 const visitorRoutes = require("./routes/visitors");
 const reservationRoutes = require("./routes/reservations");
+const displayRoutes = require("./routes/display");
+const historyRoutes = require("./routes/history");
+const { createHistory } = require("./services/history");
 const adminRoutes = require("./routes/admin");
 
 // Faqja e Swagger UI — ngarkon asetet nga CDN për të mos shtuar varësi.
@@ -75,6 +78,8 @@ function createApp({ db, config, splitAdmin = false }) {
     visitorRoutes(database, parking, hub),
     reservationRoutes(database, parking, hub),
     publicInsights(intel),
+    displayRoutes(database, intel, parking, config),
+    historyRoutes(database, createHistory(database, parking, config), config),
   ];
   const adminApi = [adminRoutes(database, config, hub, adminAuth, parking, simulator), adminInsights(database, intel, parking)];
   const limiter = writeLimiter({ max: config.writesPerMinute || 90 });
