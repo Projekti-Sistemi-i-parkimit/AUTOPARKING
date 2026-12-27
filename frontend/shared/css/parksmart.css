@@ -323,6 +323,8 @@ body { display: block; }
 
 /* ---------- Forma, faqja e QR-së ---------- */
 .plate-input { text-transform: uppercase; font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .06em; font-weight: 700; }
+:where(.plate-input) { min-width: 0; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--card2); color: var(--text); }
+:where(.plate-input):focus { border-color: var(--primary); outline: none; }
 .plate-input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; font-family: var(--font); }
 .btn-lg { padding: 14px 20px; font-size: .98rem; border-radius: 12px; }
 .narrow { max-width: 560px; margin: 16px auto; }

@@ -159,6 +159,27 @@ test("maketa: skanimi pas sensorit e lidh rezervimin me qëndrimin", async () =>
   assert.deepEqual(rows.map((x) => [x.kind, x.status, x.payment_status, x.invoice_no]), [["session", "completed", "paid", r.invoice_no]]);
 });
 
+test("maketa: humbja e çastit e sensorit nuk e bën një parkim dy", async () => {
+  const me = await t.visitorLogin("Test", "01-109-AA");
+  const sense = (cm) => t.api("POST", "/api/sensor", { apiKey: t.bridgeKey, body: { spots: [{ key: "A-P3", cm }] } });
+  await sense(7);
+  const r = (await t.api("POST", "/api/reserve", { token: me, body: { key: "A-P3", open_ended: true } })).json;
+  await sense(2); await scan("A-P3", me);
+  await t.api("POST", `/api/reservation/${r.token}/pay`); await scan("A-P3", me);
+  await sense(7); await sense(2);
+  let rows = await list(me);
+  assert.deepEqual(rows.map((x) => [x.status, x.payment_status, x.invoice_no]), [["active", "paid", null]]);
+  await sense(7);
+  rows = await list(me);
+  assert.deepEqual(rows.map((x) => [x.status, x.amount_cents, x.invoice_no]), [["completed", 100, r.invoice_no]]);
+  assert.equal((await get("/stats", me)).json.sessions, 1);
+  assert.ok(rows[0].exit_at >= rows[0].entry_at);
+  // Kthim i vërtetë, pas më shumë se 45 sekondash: parkim tjetër
+  t.db.prepare("UPDATE parking_sessions SET started_at = started_at - 60000, ended_at = ended_at - 60000").run();
+  await sense(2); await scan("A-P3", me);
+  assert.equal((await list(me)).length, 2);
+});
+
 test("emër jashtë WinAnsi: PDF-ja del e lexueshme", async () => {
   const me = await t.visitorLogin("Đorđe Petrović", "01-109-AA");
   await scan("B-P30", me); age("B-P30", 1.5); await pay("B-P30", me); await leave("B-P30", me);

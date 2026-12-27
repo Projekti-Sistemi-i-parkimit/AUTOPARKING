@@ -12,6 +12,7 @@
 const { HttpError } = require("../middleware/errors");
 
 const HOUR = 3600_000;
+const GLITCH_MS = 45_000;   // si te services/parking.js
 const STATUSES = ["active", "completed", "cancelled", "expired"];
 const PAYMENTS = ["paid", "unpaid", "partial", "free", "separate"];
 
@@ -20,7 +21,7 @@ function createHistory(db, parking, config = {}) {
     sessions: db.prepare(
       `SELECT p.id, p.spot_id, p.plate, p.phone, p.started_at, p.ended_at, p.amount_cents, p.paid_at, p.pay_method,
               p.reservation_id, s.spot_key, s.sector, s.has_sensor
-       FROM parking_sessions p JOIN spots s ON s.id = p.spot_id WHERE p.visitor_id = ?`),
+       FROM parking_sessions p JOIN spots s ON s.id = p.spot_id WHERE p.visitor_id = ? ORDER BY p.id`),
     reservations: db.prepare(
       `SELECT r.*, s.spot_key, s.sector, s.has_sensor
        FROM reservations r JOIN spots s ON s.id = r.spot_id WHERE r.visitor_id = ?`),
@@ -63,14 +64,30 @@ function createHistory(db, parking, config = {}) {
   function all(visitorId, now = Date.now()) {
     parking.expireReservations();
     const mine = new Map(q.reservations.all(visitorId).map((r) => [r.id, r]));
-    const out = [], used = new Set();
+    const out = [], used = new Set(), last = new Map();
     for (const p of q.sessions.all(visitorId)) {
+      // Maketa: sensori e humbi veturën për një çast dhe hapi qëndrim të ri. Është
+      // i njëjti parkim, prandaj vazhdon rreshtin e parë (vetëm kur s'ka shumë të vetën).
+      const prev = p.has_sensor && p.reservation_id == null ? last.get(p.spot_id) : null;
+      if (prev && prev.row.plate === p.plate && prev.row.exit_at != null && p.started_at - prev.row.exit_at <= GLITCH_MS) {
+        const own = sessionMoney(p, now);
+        if (own.paid + own.due === 0) {
+          const active = p.ended_at == null;
+          Object.assign(prev.row, {
+            exit_at: p.ended_at, duration_ms: (p.ended_at ?? now) - prev.row.entry_at,
+            status: active ? "active" : "completed", invoice_no: active ? null : prev.invoice,
+          });
+          continue;
+        }
+      }
       const r = p.reservation_id == null ? null : mine.get(p.reservation_id);
       if (r) used.add(r.id);
-      out.push(item({
+      const row = item({
         id: `s${p.id}`, kind: "session", key: p.spot_key, sector: p.sector, plate: p.plate, date: p.started_at,
         entry_at: p.started_at, exit_at: p.ended_at, status: p.ended_at == null ? "active" : "completed",
-      }, r ? reservationMoney(r, now) : p.reservation_id != null ? { separate: true, paid: 0, due: 0 } : sessionMoney(p, now)));
+      }, r ? reservationMoney(r, now) : p.reservation_id != null ? { separate: true, paid: 0, due: 0 } : sessionMoney(p, now));
+      out.push(row);
+      last.set(p.spot_id, { row, invoice: row.invoice_no });
     }
     for (const r of mine.values()) {
       if (used.has(r.id) || r.status === "reserved") continue;   // ajo në pritje s'është ende parkim
