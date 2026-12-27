@@ -749,6 +749,7 @@ const Live = (window.Live = {
       if (API.identity() && (Data.isMine(d.key) || Data.mine.pending?.key === d.key || Data.myReservation(d.key))) this.refreshAnd(true);
       else this.push("spot");
     });
+    on("waitlist", () => { if (API.store.visitor?.token || document.querySelector("[data-waitlist]")) Waitlist.poke(); });
     on("stats", (d) => { Data.stats = d; this.push("stats"); });
     on("reservation", (d) => {
       // Maketa: LCD-ja në hartë njofton njësoj si ajo e vërteta
@@ -969,6 +970,7 @@ const Views = (window.Views = {
         <div class="lot-heading"><h2>Parkingjet</h2><span>P2 · P3 · P4 virtuale</span></div>
         <section class="lot-cards" id="lotCards"></section>` : `
         <div class="page-head"><div><h1>Harta e parkingut</h1><p>Gjendja live e çdo vendi — e gjelbër i lirë, e kuqe i zënë. Kliko një vend për rrugën ose për ta rezervuar. Zgjidh pamjen 3D ose 2D.</p></div></div>`}
+      ${Waitlist.html(this.lot)}
       <section class="board ${mode}">
         <div class="card" id="viewer"></div>
         <aside class="board-side">
@@ -984,7 +986,9 @@ const Views = (window.Views = {
       else UI.$("lotStats").innerHTML = this.lotStatsHtml(this.lot);
       this.paintSpotPanel();
       this.paintMinePanel();
+      Waitlist.changed();
     };
+    Waitlist.paint();
     paint();
     if (mode === "home") {
       this.paintAssistant();
@@ -1783,6 +1787,7 @@ const Views = (window.Views = {
     v.innerHTML = `
       <div class="page-head"><div><h1>Rezervo parking</h1>
         <p>Zgjidh vendin dhe konfirmo — pa regjistrim. Mjafton targa e veturës.</p></div></div>
+      ${Waitlist.html()}
       <div class="grid-2">
         <div class="card card-pad">
           <h3>Rezervim i shpejtë</h3>
@@ -1833,6 +1838,8 @@ const Views = (window.Views = {
       }));
     };
     paintMine();
+    Waitlist.paint();
+    Waitlist.changed();
 
     let busy = false;
     Flow.bindReserveForm("res", {
@@ -1848,6 +1855,7 @@ const Views = (window.Views = {
         return;
       }
       paintMine();
+      Waitlist.changed();
       const sel = UI.$("resSpot");
       if (sel && document.activeElement !== sel) sel.innerHTML = options(sel.value);
     };
@@ -2134,6 +2142,7 @@ const Views = (window.Views = {
 document.addEventListener("visitor:changed", async () => {
   Account.renderCard();
   Notify.sync();
+  Waitlist.poke();
   await Data.refreshMine();
   Notify.paint();
   Router.liveUpdate("state");
@@ -2144,6 +2153,7 @@ Shell.init();
 Account.renderCard();
 Live.connect();
 Notify.init();
+Waitlist.init();
 
 // Merr URL-në publike nga serveri (PUBLIC_BASE_URL) për kodet QR.
 API.config()

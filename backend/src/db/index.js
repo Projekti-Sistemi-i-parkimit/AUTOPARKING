@@ -96,6 +96,8 @@ function migrate(db) {
   addColumn("reservations", "pay_method", "TEXT");
   // Prej kur matet koha e pagesës (NULL = rezervim i vjetër, matet prej hyrjes)
   addColumn("reservations", "billed_from", "INTEGER");
+  // hold = 1: vend i mbajtur për listën e pritjes (ende i papranuar)
+  addColumn("reservations", "hold", "INTEGER NOT NULL DEFAULT 0");
   addColumn("parking_sessions", "phone", "TEXT");
   addColumn("parking_sessions", "visitor_id", "INTEGER");
   addColumn("parking_sessions", "verified_at", "INTEGER");
@@ -166,6 +168,17 @@ function migrate(db) {
       PRIMARY KEY (subscription_id, reservation_id)
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS idx_push_links_res ON push_links(reservation_id);
+    CREATE TABLE IF NOT EXISTS waitlist (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      visitor_id     INTEGER NOT NULL,
+      sector         TEXT,
+      status         TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','offered','accepted','cancelled','expired')),
+      created_at     INTEGER NOT NULL,
+      closed_at      INTEGER,
+      reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_one ON waitlist(visitor_id) WHERE status IN ('waiting','offered');
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_res_hold ON reservations(spot_id) WHERE hold = 1 AND status = 'reserved';
   `);
 
   // Ngjarjet e portës: CHECK-u i vjetër lejonte vetëm 'entry'/'exit'. SQLite

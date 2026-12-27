@@ -67,6 +67,7 @@ Gjithsej **390 vende**. Numri i tyre caktohet në një skedar të vetëm,
 - Parashikimi i zënies te ballina: 12 orët e ardhshme, kulmi dhe gabimi i matur, nga mostrat reale (duhen 3 ditë histori).
 - «Historiku im» (`#/history`, vetëm me llogari): parkimet, totalet, filtrat dhe fatura PDF. Targa vetëm nuk mjafton.
 - Njoftim rreth 10 min para daljes së planifikuar (në faqe dhe Web Push, edhe me faqen e mbyllur) dhe «+1 orë» pa pagesë shtesë. Faqja instalohet si aplikacion (PWA).
+- Lista e pritjes: kur parkingu është plot, vendi i liruar mbahet 10 minuta për të parin në radhë (kërkon llogari).
 - Vende me karikim elektrik dhe për persona me aftësi të kufizuara.
 - Shqip dhe anglisht, temë e errët dhe e çelët.
 
@@ -200,6 +201,7 @@ në LCD dhe në webfaqe. Pragjet kalibrohen te konstantet në fillim të firmwar
 │   │   ├── js/display.js    # Ekrani i hyrjes #/display
 │   │   ├── js/history.js    # Historiku im #/history
 │   │   ├── js/notify.js     # Njoftimet dhe «+1 orë»
+│   │   ├── js/waitlist.js   # Lista e pritjes
 │   │   ├── css/             # forecast.css, display.css, history.css
 │   │   ├── js/map2d.js      # Harta 2D
 │   │   ├── js/scene3d.js    # Skena 3D (three.js) — e njëjta për të 4 parkingjet
@@ -320,6 +322,7 @@ dhe seed-i (admini + çelësi API) ekzekutohen automatikisht në nisje dhe janë
 | `SIMULATE_TRAFFIC`                              | (bosh)            | Trafiku i simuluar në Parking 2–4: bosh/`0`/`off` = i ndalur; numër `10`–`95` = niset vetë me kaq % zënie. Zgjedhja e adminit në panel ruhet në databazë dhe ka përparësi |
 | `TIME_ZONE`                                     | `Europe/Belgrade` | Zona kohore e orëve në faturat PDF |
 | `NOTIFY_BEFORE_MIN`                             | `10`              | Sa minuta para daljes së planifikuar dërgohet njoftimi |
+| `WAITLIST_OFFER_MIN`                            | `10`              | Sa minuta mbahet vendi për të parin në listën e pritjes |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`        | (krijohen vetë)   | Çelësat Web Push; bosh = krijohen një herë dhe ruhen në databazë |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | `admin` / `admin` | Vetëm për profilin lokal `monitoring`                                                                                                                                     |
 
@@ -500,13 +503,13 @@ QR te vendet (adresa e vjetër e QR-së së një vendi tregon vetëm faturën/re
 
 ## 🧪 Testimi
 
-Testet e automatizuara të backend-it (**184 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
+Testet e automatizuara të backend-it (**195 teste**: hyrja e parë e adminit, ndarja faqe publike / panel admini,
 faturat dhe pagesat e rezervimeve, përdorimi pa regjistrim, rezervimet te maketa, dy barrierat, autentikimi,
 sensorët, llogaritë e vizitorëve, skanimi i QR-së dhe verifikimi për barrierën, rezervimet, SSE, databaza,
 kufizimi i login-it; rregullat e maketës — vendi i rezervuar e refuzon skanimin e të tjerëve
 (`physical-rules.test.js`); planimetria e 390 vendeve dhe rrugët deri te çdo vend, edhe nëpër rampë
 (`layout.test.js`); trafiku i simuluar (`simulator.test.js`); rekomandimi, parashikimi, privatësia dhe siguria
-(`intelligence.test.js`); parashikimi te ballina (`forecast.test.js`) dhe ekrani i hyrjes (`display.test.js`); historiku dhe faturat PDF (`history.test.js`); njoftimet dhe zgjatja (`notifications.test.js`); përkthimi anglisht (`i18n.test.js`)):
+(`intelligence.test.js`); parashikimi te ballina (`forecast.test.js`) dhe ekrani i hyrjes (`display.test.js`); historiku dhe faturat PDF (`history.test.js`); njoftimet dhe zgjatja (`notifications.test.js`); lista e pritjes (`waitlist.test.js`); përkthimi anglisht (`i18n.test.js`)):
 
 ```bash
 cd backend && npm test

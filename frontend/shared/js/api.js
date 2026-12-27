@@ -203,6 +203,15 @@ const API = (() => {
       return tk ? post(`/api/reservation/${encodeURIComponent(tk)}/extend`, { until })
         : post(`/api/my/reservations/${encodeURIComponent(key)}/extend`, { until }, { auth: "visitor" });
     },
+    // Lista e pritjes (hyrja kërkon llogari)
+    waitlist: () => get("/api/waitlist", asMe()),
+    waitlistJoin: (sector) => post("/api/waitlist", { sector }, { auth: "visitor" }),
+    waitlistLeave: () => del("/api/waitlist", { auth: "visitor" }),
+    waitlistAccept: async () => {
+      const r = await post("/api/waitlist/accept", {}, { auth: "visitor" });
+      store.myReservations = [...store.myReservations, { token: r.token, key: r.key, start: r.start }];
+      return r;
+    },
     // Njoftimet në pajisje (Web Push)
     pushKey: () => get("/api/push/key"),
     pushSubscribe: (body) => post("/api/push/subscribe", body, asMe()),

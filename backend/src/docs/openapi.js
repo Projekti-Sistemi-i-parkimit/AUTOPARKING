@@ -523,6 +523,27 @@ module.exports = {
         responses: { 200: { description: "{ ok, key, until, repeated }" }, 401: errorResponse("Pa llogari"), 404: errorResponse("S'është parkimi yt"), 409: errorResponse("Si më sipër") },
       },
     },
+    "/api/waitlist": {
+      get: {
+        tags: ["Vizitorët"], summary: "Cilët parkingje janë plot; me llogari edhe vendi im në radhë",
+        responses: { 200: { description: "{ sectors: { A: { full, known, waiting } }, entry: { status: waiting|offered|expired, position, offer: { key, until } } | null, offer_minutes }" } },
+      },
+      post: {
+        tags: ["Vizitorët"], summary: "Hyj në listën e pritjes (vetëm kur parkingu është plot)", security: [{ bearer: [] }],
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { sector: { type: "string", description: "bosh = cilido parking" } } } } } },
+        responses: { 201: { description: "Si GET" }, 401: errorResponse("Pa llogari"), 409: errorResponse("code: already | available | offline | limit") },
+      },
+      delete: {
+        tags: ["Vizitorët"], summary: "Dal nga lista ose e refuzoj ofertën", security: [{ bearer: [] }],
+        responses: { 200: { description: "Si GET" }, 401: errorResponse("Pa llogari"), 404: errorResponse("S'je në listë") },
+      },
+    },
+    "/api/waitlist/accept": {
+      post: {
+        tags: ["Vizitorët"], summary: "Pranoj vendin e ofruar: bëhet rezervim dhe nis koha e pagesës", security: [{ bearer: [] }],
+        responses: { 201: { description: "Si POST /api/reserve (me token)" }, 401: errorResponse("Pa llogari"), 409: errorResponse("code: offer_gone") },
+      },
+    },
     "/api/push/key": {
       get: { tags: ["Vizitorët"], summary: "Çelësi publik VAPID për njoftimet në pajisje", responses: { 200: { description: "{ key }" } } },
     },

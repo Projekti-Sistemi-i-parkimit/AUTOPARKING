@@ -50,6 +50,8 @@ const config = {
   timeZone: timeZone(),
   // Sa minuta para daljes së planifikuar dërgohet njoftimi
   notifyBeforeMin: Math.min(120, Math.max(1, parseInt(process.env.NOTIFY_BEFORE_MIN || "10", 10) || 10)),
+  // Sa minuta mbahet vendi për të parin në listën e pritjes
+  waitlistOfferMin: Math.min(60, Math.max(1, parseInt(process.env.WAITLIST_OFFER_MIN || "10", 10) || 10)),
   // Çelësat Web Push. Bosh = krijohen vetë një herë dhe ruhen në databazë.
   vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || "").trim(),
   vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || "").trim(),

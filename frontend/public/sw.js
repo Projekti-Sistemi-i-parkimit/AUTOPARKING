@@ -20,10 +20,14 @@ const TEXT = {
   sq: {
     expiring: (d) => ["Koha e parkimit po mbaron", `${d.key}: edhe ${left(d.until)} min, deri në orën ${hm(d.until)}. Hape për ta zgjatur me 1 orë.`],
     expired: (d) => ["Koha e planifikuar mbaroi", `${d.key}: pagesa vazhdon sipas kohës reale derisa të dalësh.`],
+    waitlist_offer: (d) => ["U lirua një vend për ty", `${d.key} mbahet për ty deri në orën ${hm(d.until)}. Hape për ta pranuar.`],
+    waitlist_expired: (d) => ["Mundësia skadoi", `${d.key} i kaloi tjetrit në radhë. Mund të hysh përsëri në listë.`],
   },
   en: {
     expiring: (d) => ["Your parking time is ending", `${d.key}: ${left(d.until)} min left, until ${hm(d.until)}. Open to extend by 1 hour.`],
     expired: (d) => ["Your planned time has ended", `${d.key}: you keep paying for actual time until you leave.`],
+    waitlist_offer: (d) => ["A spot opened up for you", `${d.key} is held for you until ${hm(d.until)}. Open to accept it.`],
+    waitlist_expired: (d) => ["Your offer has expired", `${d.key} went to the next person in line. You can join the list again.`],
   },
 };
 const left = (ts) => Math.max(1, Math.ceil((ts - Date.now()) / 60_000));

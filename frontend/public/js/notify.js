@@ -18,9 +18,10 @@ const Notify = (window.Notify = {
     this.el.setAttribute("role", "status");
     document.body.append(this.el);
     document.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-extend],[data-push],[data-hide]");
+      const b = e.target.closest("[data-extend],[data-push],[data-hide],[data-wl-accept]");
       if (!b) return;
       if (b.dataset.extend) this.extend(b);
+      else if (b.dataset.wlAccept) Waitlist.act("accept");
       else if (b.dataset.hide) { this.hide(b.dataset.hide); this.paint(); }
       else this.enable(b);
     });
@@ -49,6 +50,8 @@ const Notify = (window.Notify = {
         ? `<span class="nt-text"><b>Edhe ${Math.max(1, Math.ceil(left / 60_000))} min parkim</b><small><b class="mono">${UI.esc(r.key)}</b> · deri në orën ${UI.hm(r.until)}</small></span>${this.btn(r)}`
         : `<span class="nt-text"><b>Koha e planifikuar mbaroi</b><small><b class="mono">${UI.esc(r.key)}</b> · pagesa vazhdon sipas kohës reale derisa të dalësh</small></span>` });
     }
+    const offer = Waitlist.notice();
+    if (offer && !off.includes(offer.id)) out.unshift(offer);
     return out;
   },
   paint() {

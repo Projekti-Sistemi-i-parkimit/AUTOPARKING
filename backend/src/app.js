@@ -26,6 +26,8 @@ const historyRoutes = require("./routes/history");
 const { createHistory } = require("./services/history");
 const { createNotifier } = require("./services/notifier");
 const notificationRoutes = require("./routes/notifications");
+const { createWaitlist } = require("./services/waitlist");
+const waitlistRoutes = require("./routes/waitlist");
 const adminRoutes = require("./routes/admin");
 
 // Faqja e Swagger UI — ngarkon asetet nga CDN për të mos shtuar varësi.
@@ -58,6 +60,7 @@ function createApp({ db, config, splitAdmin = false }) {
   const simulator = createSimulator(database, parking);
   const intel = createIntelligence(database, parking, hub, config);
   const notifier = createNotifier(database, config);
+  const waitlist = createWaitlist(database, parking, hub, notifier, config);
 
   // Autentikimi i adminit: kredencialet vijnë VETËM nga environment-i.
   // Pa variabla të vlefshme, hyrja çaktivizohet me gabim të qartë (pa sekrete).
@@ -84,6 +87,7 @@ function createApp({ db, config, splitAdmin = false }) {
     displayRoutes(database, intel, parking, config),
     historyRoutes(database, createHistory(database, parking, config), config),
     notificationRoutes(database, notifier),
+    waitlistRoutes(database, waitlist, parking),
   ];
   const adminApi = [adminRoutes(database, config, hub, adminAuth, parking, simulator), adminInsights(database, intel, parking)];
   const limiter = writeLimiter({ max: config.writesPerMinute || 90 });
@@ -133,6 +137,7 @@ function createApp({ db, config, splitAdmin = false }) {
   app.locals.simulator = simulator;
   app.locals.intel = intel;
   app.locals.notifier = notifier;
+  app.locals.waitlist = waitlist;
   app.locals.adminApp = adminApp;
   return app;
 }

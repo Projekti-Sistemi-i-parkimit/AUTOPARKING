@@ -181,7 +181,7 @@ module.exports = function visitorRoutes(db, parking, hub) {
              AND starts_at < ?
              AND CASE
                    WHEN status = 'active' AND until IS NULL THEN 1
-                   ELSE COALESCE(until, starts_at + ?) > ?
+                   ELSE COALESCE(CASE hold WHEN 1 THEN NULL ELSE until END, starts_at + ?) > ?
                  END
            LIMIT 1`
         )
@@ -249,7 +249,7 @@ module.exports = function visitorRoutes(db, parking, hub) {
     if (!spot) throw new HttpError(404, `Vendi "${req.params.key}" nuk ekziston`);
     const rows = db
       .prepare(
-        `SELECT id, visitor_id, plate FROM reservations WHERE spot_id = ? AND status = 'reserved'
+        `SELECT id, visitor_id, plate FROM reservations WHERE spot_id = ? AND status = 'reserved' AND hold = 0
          ORDER BY starts_at`
       )
       .all(spot.id);
@@ -275,7 +275,7 @@ module.exports = function visitorRoutes(db, parking, hub) {
       ? db
           .prepare(
             `SELECT ${cols} FROM reservations r JOIN spots s ON s.id = r.spot_id
-             WHERE r.visitor_id = ? OR (r.visitor_id IS NULL AND r.plate = ?)
+             WHERE r.hold = 0 AND (r.visitor_id = ? OR (r.visitor_id IS NULL AND r.plate = ?))
              ORDER BY r.id DESC LIMIT 20`
           )
           .all(req.visitor.id, req.visitor.plate)

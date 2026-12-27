@@ -16,6 +16,7 @@ hash-e fjalëkalimesh. Krijohet vetë në nisjen e parë, me të 390 vendet dhe 
 | `parking_sessions`, `reservations` | Qëndrimet, rezervimet, faturat dhe pagesat. `parking_sessions.reservation_id` = rezervimi që e pagoi qëndrimin |
 | `reservation_extensions` | Çdo «+1 orë»: nga cila orë daljeje në cilën |
 | `notifications`, `push_subscriptions`, `push_links` | Njoftimet e krijuara dhe pajisjet që i marrin |
+| `waitlist` | Lista e pritjes; oferta është një rresht te `reservations` me `hold = 1` |
 | `gate_events`, `barrier_state`, `barrier_events`, `qr_scans` | Hyrjet, daljet, barrierat, skanimet |
 | `occupancy_samples`, `usage_hourly`, `spot_usage` | Historia për grafikët dhe parashikimin |
 | `visitors`, `visitor_tokens` | Llogaritë opsionale të shoferëve |

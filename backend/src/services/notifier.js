@@ -43,6 +43,7 @@ function createNotifier(db, config = {}) {
     state: db.prepare("UPDATE notifications SET push_state = ?, attempts = attempts + 1 WHERE id = ?"),
     prune: db.prepare("DELETE FROM notifications WHERE created_at < ?"),
     until: db.prepare("SELECT until FROM reservations WHERE id = ? AND status = 'active'"),
+    offer: db.prepare("SELECT 1 FROM waitlist WHERE reservation_id = ? AND status = 'offered'"),
     targets: db.prepare(
       `SELECT * FROM push_subscriptions p WHERE (p.visitor_id IS NOT NULL AND p.visitor_id = @visitorId)
          OR EXISTS (SELECT 1 FROM push_links l WHERE l.subscription_id = p.id AND l.reservation_id = @reservationId)`),
@@ -104,6 +105,7 @@ function createNotifier(db, config = {}) {
   // Vlen ende? (ndërkohë mund të jetë zgjatur ose të ketë dalë)
   function current(n, data, now) {
     if (n.expires_at <= now) return false;
+    if (n.kind === "waitlist_offer") return !!q.offer.get(n.reservation_id);
     return !["expiring", "expired"].includes(n.kind) || q.until.get(n.reservation_id)?.until === data.until;
   }
 
