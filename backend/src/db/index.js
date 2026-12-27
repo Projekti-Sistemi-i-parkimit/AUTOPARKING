@@ -126,6 +126,48 @@ function migrate(db) {
   }
   if (sesCols.length) db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_visitor_all ON parking_sessions(visitor_id, started_at)");
 
+  // Zgjatjet (+1 orë) dhe njoftimet. UNIQUE(reservation_id, from_until): i njëjti
+  // afat s'zgjatet dy herë; dedupe_key: i njëjti njoftim s'krijohet dy herë.
+  if (columns("reservations").length) db.exec(`
+    CREATE TABLE IF NOT EXISTS reservation_extensions (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+      from_until     INTEGER NOT NULL,
+      to_until       INTEGER NOT NULL,
+      created_at     INTEGER NOT NULL,
+      UNIQUE (reservation_id, from_until)
+    );
+    CREATE TABLE IF NOT EXISTS notifications (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind           TEXT NOT NULL,
+      visitor_id     INTEGER,
+      reservation_id INTEGER REFERENCES reservations(id) ON DELETE CASCADE,
+      data           TEXT NOT NULL,
+      dedupe_key     TEXT NOT NULL UNIQUE,
+      created_at     INTEGER NOT NULL,
+      expires_at     INTEGER NOT NULL,
+      push_state     TEXT NOT NULL DEFAULT 'pending' CHECK (push_state IN ('pending','sent','failed','none')),
+      attempts       INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_pending ON notifications(id) WHERE push_state = 'pending';
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint       TEXT NOT NULL UNIQUE,
+      p256dh         TEXT NOT NULL,
+      auth           TEXT NOT NULL,
+      lang           TEXT NOT NULL DEFAULT 'sq',
+      visitor_id     INTEGER,
+      created_at     INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_visitor ON push_subscriptions(visitor_id);
+    CREATE TABLE IF NOT EXISTS push_links (
+      subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+      reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+      PRIMARY KEY (subscription_id, reservation_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_push_links_res ON push_links(reservation_id);
+  `);
+
   // Ngjarjet e portës: CHECK-u i vjetër lejonte vetëm 'entry'/'exit'. SQLite
   // s'e ndryshon dot një CHECK — tabela rindërtohet duke ruajtur rreshtat.
   const gate = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gate_events'").get();

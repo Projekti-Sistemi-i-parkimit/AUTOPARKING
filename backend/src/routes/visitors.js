@@ -270,7 +270,7 @@ module.exports = function visitorRoutes(db, parking, hub) {
     parking.expireReservations();
     const cols = `s.spot_key AS key, s.sector, s.label, s.has_sensor, r.starts_at, r.until, r.status,
                   r.plate, r.checked_in_at, r.checked_out_at,
-                  r.invoice_no, r.amount_cents, r.paid_at, r.pay_method, r.billed_from`;
+                  r.invoice_no, r.amount_cents, r.paid_at, r.pay_method, r.billed_from, r.visitor_id`;
     const rows = req.visitor
       ? db
           .prepare(
@@ -285,7 +285,21 @@ module.exports = function visitorRoutes(db, parking, hub) {
              WHERE r.visitor_id IS NULL AND r.plate = ? ORDER BY r.id DESC LIMIT 20`
           )
           .all(guestPlate(req));
-    res.json({ data: rows.map((r) => ({ ...r, has_sensor: !!r.has_sensor, ...parking.billed(r) })) });
+    // own: e bëri kjo llogari (përndryshe zgjatja kërkon token-in e rezervimit)
+    res.json({ data: rows.map(({ visitor_id, ...r }) => ({ ...r, own: !!req.visitor && visitor_id === req.visitor.id, has_sensor: !!r.has_sensor, ...parking.billed(r) })) });
+  });
+
+  // POST /api/my/reservations/:key/extend  { until } — "+1 orë" me llogari.
+  // Vetëm rezervimi i kësaj llogarie; targa e njëjtë nuk mjafton.
+  router.post("/my/reservations/:key/extend", auth, (req, res) => {
+    const r = db
+      .prepare(
+        `SELECT r.id FROM reservations r JOIN spots s ON s.id = r.spot_id
+         WHERE s.spot_key = ? AND r.visitor_id = ? AND r.status = 'active' ORDER BY r.id DESC LIMIT 1`
+      )
+      .get(req.params.key, req.visitor.id);
+    if (!r) throw new HttpError(404, "S'ke parkim aktiv me rezervim në këtë vend");
+    res.json({ ok: true, ...parking.extendReservation(r.id, (req.body || {}).until) });
   });
 
   // GET /api/my/parking — vendet ku është e parkuar vetura ime TANI

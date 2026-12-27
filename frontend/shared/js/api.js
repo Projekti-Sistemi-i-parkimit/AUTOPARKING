@@ -196,12 +196,23 @@ const API = (() => {
     // Pagesa online e faturës së rezervimit (demo: simulohet, pa të dhëna kartele)
     reservationPay: (token, method) => post(`/api/reservation/${encodeURIComponent(token)}/pay`, { method }),
     myReservations: () => get(`/api/my/reservations${guestQuery()}`, asMe()),
+    // "+1 orë": me llogari, ose me token-in e rezervimit që e mban pajisja.
+    // until = ora që sheh shoferi, që klikimi i dyfishtë të mos shtojë dy orë
+    extend: async (key, until, start) => {
+      const tk = tokenOf(key, start);
+      return tk ? post(`/api/reservation/${encodeURIComponent(tk)}/extend`, { until })
+        : post(`/api/my/reservations/${encodeURIComponent(key)}/extend`, { until }, { auth: "visitor" });
+    },
+    // Njoftimet në pajisje (Web Push)
+    pushKey: () => get("/api/push/key"),
+    pushSubscribe: (body) => post("/api/push/subscribe", body, asMe()),
     // Historiku im: vetëm me llogari
     history: (params = {}) => get(`/api/my/history?${new URLSearchParams(params)}`, { auth: "visitor" }),
     historyStats: () => get("/api/my/history/stats", { auth: "visitor" }),
     historyInvoice: (id, lang) => get(`/api/my/history/${encodeURIComponent(id)}/invoice.pdf?lang=${lang}`, { auth: "visitor", blob: true }),
     reservation: (token) => get(`/api/reservation/${encodeURIComponent(token)}`),
     reservationCheckin: (token) => post(`/api/reservation/${encodeURIComponent(token)}/checkin`),
+    reservationExtend: (token, until) => post(`/api/reservation/${encodeURIComponent(token)}/extend`, { until }),
     reservationCheckout: (token) => post(`/api/reservation/${encodeURIComponent(token)}/checkout`),
   };
 })();

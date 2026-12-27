@@ -24,6 +24,8 @@ const reservationRoutes = require("./routes/reservations");
 const displayRoutes = require("./routes/display");
 const historyRoutes = require("./routes/history");
 const { createHistory } = require("./services/history");
+const { createNotifier } = require("./services/notifier");
+const notificationRoutes = require("./routes/notifications");
 const adminRoutes = require("./routes/admin");
 
 // Faqja e Swagger UI — ngarkon asetet nga CDN për të mos shtuar varësi.
@@ -55,6 +57,7 @@ function createApp({ db, config, splitAdmin = false }) {
   // Simulimi i trafikut (parkingjet online) — i fikur derisa ta nisë admini
   const simulator = createSimulator(database, parking);
   const intel = createIntelligence(database, parking, hub, config);
+  const notifier = createNotifier(database, config);
 
   // Autentikimi i adminit: kredencialet vijnë VETËM nga environment-i.
   // Pa variabla të vlefshme, hyrja çaktivizohet me gabim të qartë (pa sekrete).
@@ -80,6 +83,7 @@ function createApp({ db, config, splitAdmin = false }) {
     publicInsights(intel),
     displayRoutes(database, intel, parking, config),
     historyRoutes(database, createHistory(database, parking, config), config),
+    notificationRoutes(database, notifier),
   ];
   const adminApi = [adminRoutes(database, config, hub, adminAuth, parking, simulator), adminInsights(database, intel, parking)];
   const limiter = writeLimiter({ max: config.writesPerMinute || 90 });
@@ -89,7 +93,7 @@ function createApp({ db, config, splitAdmin = false }) {
     // Konfigurimi publik (pa sekrete) — frontend-i e merr URL-në bazë për QR.
     // "tariff" = tarifa e rezervimit (cent) që frontend-i ta tregojë çmimin para rezervimit.
     target.get("/api/config", (req, res) =>
-      res.json({ public_base_url: config.publicBaseUrl || null, tariff: parking.tariff(), pricing: parking.pricing() })
+      res.json({ public_base_url: config.publicBaseUrl || null, tariff: parking.tariff(), pricing: parking.pricing(), notify_before_ms: notifier.BEFORE_MS })
     );
     target.get("/api/realtime", hub.handler());
     if (admin) {
@@ -128,6 +132,7 @@ function createApp({ db, config, splitAdmin = false }) {
   app.locals.parking = parking;
   app.locals.simulator = simulator;
   app.locals.intel = intel;
+  app.locals.notifier = notifier;
   app.locals.adminApp = adminApp;
   return app;
 }

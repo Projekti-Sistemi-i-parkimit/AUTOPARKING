@@ -24,3 +24,4 @@ licencë. Për përdorim komercial duhen zëvendësuar.
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
 | [Express](https://expressjs.com), [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) | MIT (instalohen me npm) |
 | [PDFKit](https://pdfkit.org) (faturat PDF) | MIT (instalohet me npm) |
+| [web-push](https://github.com/web-push-libs/web-push) (njoftimet) | MPL-2.0 (instalohet me npm, pa ndryshime) |

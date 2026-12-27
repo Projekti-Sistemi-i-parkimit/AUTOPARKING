@@ -505,6 +505,43 @@ module.exports = {
         responses: { 200: { description: "Rezervimi (status: cancelled)" }, 402: errorResponse("Koha e pagesës ka filluar (code: \"cancel_unpaid\")"), 404: errorResponse("Token i panjohur"), 409: errorResponse("Rezervimi s'është më në pritje") },
       },
     },
+    "/api/reservation/{token}/extend": {
+      post: {
+        tags: ["Vizitorët"],
+        summary: "+1 orë për parkimin aktiv, me token-in e rezervimit (edhe pa llogari)",
+        description: "Lëviz vetëm `until`; s'ka asnjë pagesë. Kërkesa e përsëritur me të njëjtin `until` s'shton orë tjetër.",
+        parameters: [{ name: "token", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["until"], properties: { until: { type: "integer", description: "ora e tanishme e daljes (epoch ms)" } } } } } },
+        responses: { 200: { description: "Rezervimi me `until` të ri" }, 404: errorResponse("Token i panjohur"), 409: errorResponse("code: not_active | open_ended | ended | stale | extend_conflict (me starts_at)") },
+      },
+    },
+    "/api/my/reservations/{key}/extend": {
+      post: {
+        tags: ["Vizitorët"], summary: "+1 orë për parkimin tim aktiv (me llogari)", security: [{ bearer: [] }],
+        parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["until"], properties: { until: { type: "integer" } } } } } },
+        responses: { 200: { description: "{ ok, key, until, repeated }" }, 401: errorResponse("Pa llogari"), 404: errorResponse("S'është parkimi yt"), 409: errorResponse("Si më sipër") },
+      },
+    },
+    "/api/push/key": {
+      get: { tags: ["Vizitorët"], summary: "Çelësi publik VAPID për njoftimet në pajisje", responses: { 200: { description: "{ key }" } } },
+    },
+    "/api/push/subscribe": {
+      post: {
+        tags: ["Vizitorët"], summary: "Regjistron pajisjen për njoftime (llogaria dhe/ose rezervimet e saj)",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["endpoint", "keys"], properties: {
+          endpoint: { type: "string" }, keys: { type: "object", properties: { p256dh: { type: "string" }, auth: { type: "string" } } },
+          lang: { type: "string", enum: ["sq", "en"] }, tokens: { type: "array", maxItems: 20, items: { type: "string" } } } } } } },
+        responses: { 201: { description: "{ ok }" }, 400: errorResponse("Adresë ose çelësa të pavlefshëm") },
+      },
+    },
+    "/api/push/unsubscribe": {
+      post: {
+        tags: ["Vizitorët"], summary: "Heq pajisjen nga njoftimet",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { endpoint: { type: "string" } } } } } },
+        responses: { 200: { description: "{ ok }" } },
+      },
+    },
     "/api/forecast": {
       get: {
         tags: ["Vendet"],

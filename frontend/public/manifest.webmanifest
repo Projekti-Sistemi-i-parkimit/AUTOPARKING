@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "AutoParking",
+  "short_name": "AutoParking",
+  "description": "Harta e parkingut në kohë reale, rezervime dhe njoftime para mbarimit të kohës",
+  "lang": "sq",
+  "start_url": "/#/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07101f",
+  "theme_color": "#07101f",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Rezervo", "url": "/#/reserve" },
+    { "name": "Gjej veturën", "url": "/#/find" }
+  ]
+}

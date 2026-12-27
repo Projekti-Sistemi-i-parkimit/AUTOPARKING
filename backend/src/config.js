@@ -48,6 +48,11 @@ const config = {
   // Në Render mjafton RENDER_EXTERNAL_URL (e vendos vetë platforma).
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, ""),
   timeZone: timeZone(),
+  // Sa minuta para daljes së planifikuar dërgohet njoftimi
+  notifyBeforeMin: Math.min(120, Math.max(1, parseInt(process.env.NOTIFY_BEFORE_MIN || "10", 10) || 10)),
+  // Çelësat Web Push. Bosh = krijohen vetë një herë dhe ruhen në databazë.
+  vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || "").trim(),
+  vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || "").trim(),
   // Tarifa për orë (në cent). Paguhet koha reale e qëndrimit; 0 = falas.
   reservationRateCents: parseInt(process.env.RESERVATION_RATE_CENTS || "100", 10),
   // Pragjet e klasifikimit të distancës (shih README: ≤3cm = e zënë, ≤10cm = e lirë)
