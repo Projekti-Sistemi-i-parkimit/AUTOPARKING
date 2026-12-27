@@ -11,14 +11,14 @@ docker compose --profile monitoring up -d
 
 | Shërbimi   | URL                     | Shënime                                        |
 |------------|-------------------------|------------------------------------------------|
-| Prometheus | http://localhost:9090   | skrapon `backend:3000/metrics` çdo 15s          |
+| Prometheus | http://localhost:9090   | lexon `autoparking.onrender.com/metrics` çdo 15s          |
 | Grafana    | http://localhost:3001   | login: `admin` / `GRAFANA_ADMIN_PASSWORD` nga `.env` (default `admin`) |
 
 Shënim: `GF_SECURITY_ADMIN_PASSWORD` vlen vetëm në inicializimin e PARË të
 volumit `grafana_data` — nëse fjalëkalimi ndryshohet në UI, ai i ri mbetet.
 
 Grafana lidhet automatikisht me Prometheus (provisioning) dhe ngarkon
-**10 dashboard-e** në dosjen *Parkimi* (tema e bardhë, refresh 15s, time picker):
+**13 dashboard-e** në dosjen *Parkimi* (tema e bardhë, refresh 15s, time picker):
 
 | UID | Dashboard | Përmbajtja |
 |---|---|---|
